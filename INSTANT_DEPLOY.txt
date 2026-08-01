@@ -1,0 +1,69 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                    V4 PRODUCTION DEPLOYMENT                                ║
+║              Ready to Deploy to www.burncomputers.co.za                     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+COPY & PASTE THIS INTO cPanel TERMINAL:
+
+cd ~ && wget -q https://raw.githubusercontent.com/Bowayne/v4-app/master/DEPLOY_PRODUCTION_NOW.sh && chmod +x DEPLOY_PRODUCTION_NOW.sh && bash DEPLOY_PRODUCTION_NOW.sh
+
+════════════════════════════════════════════════════════════════════════════════
+
+STEP-BY-STEP:
+
+1. Go to: https://burncomputers.co.za:2083
+2. Login: burncisn / *!hnh8u@jUdc*T
+3. Find "Terminal" in cPanel
+4. Open it
+5. Copy the command above (one line)
+6. Paste into terminal
+7. Press Enter
+8. Wait ~25 minutes for deployment to complete
+
+════════════════════════════════════════════════════════════════════════════════
+
+WHAT HAPPENS:
+
+✓ Automatically downloads deployment script
+✓ Executes all 12 deployment steps unattended
+✓ Creates backups before making changes
+✓ Deploys V4 code from GitHub
+✓ Builds React frontend
+✓ Configures database
+✓ Creates admin account (admin/admin)
+✓ Deploys to public_html
+
+════════════════════════════════════════════════════════════════════════════════
+
+AFTER DEPLOYMENT (5 minutes manual setup):
+
+1. In cPanel, search: "Setup Python App"
+2. Click: "Create Application"
+3. Configure:
+   - Python version: 3.8 or higher
+   - Application root: /home/burncisn/burn-v4-api/backend
+   - Application startup file: config/wsgi.py
+   - Application entry point: application
+   - Passenger log file: /home/burncisn/logs/v4/passenger.log
+4. Click: "Create"
+
+════════════════════════════════════════════════════════════════════════════════
+
+VERIFY DEPLOYMENT:
+
+Frontend: https://www.burncomputers.co.za
+API: https://www.burncomputers.co.za/api/v1/
+Login: admin / admin
+Monitor: tail -f /home/burncisn/logs/v4/django.log
+
+════════════════════════════════════════════════════════════════════════════════
+
+TOTAL TIME:
+- Deployment script: ~25 minutes
+- Setup Python App: ~5 minutes
+- Total to live: ~30 minutes
+
+════════════════════════════════════════════════════════════════════════════════
+
+EVERYTHING IS READY. YOU HAVE ALL THE CREDENTIALS AND INSTRUCTIONS.
+COPY THE COMMAND ABOVE AND PASTE INTO cPanel TERMINAL TO DEPLOY NOW!
