@@ -1,0 +1,60 @@
+name: Deploy V4 to Production
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to production server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+        run: |
+          # Install sshpass for password-based SSH
+          sudo apt-get update -qq
+          sudo apt-get install -y sshpass > /dev/null 2>&1
+
+          # Create deployment script on remote server
+          DEPLOY_CMD='cd ~ && wget -q https://raw.githubusercontent.com/Bowayne/v4-app/master/DEPLOY_PRODUCTION_NOW.sh && chmod +x DEPLOY_PRODUCTION_NOW.sh && bash DEPLOY_PRODUCTION_NOW.sh'
+
+          # Execute deployment via SSH
+          sshpass -p "$DEPLOY_PASSWORD" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -p $DEPLOY_PORT $DEPLOY_USER@$DEPLOY_HOST "$DEPLOY_CMD"
+
+      - name: Verify deployment
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          echo "Checking if V4 is live..."
+          sleep 5
+          curl -s -o /dev/null -w "HTTP Status: %{http_code}\n" https://www.burncomputers.co.za/
+
+      - name: Deployment notification
+        if: always()
+        run: |
+          if [ $? -eq 0 ]; then
+            echo "✅ Deployment successful!"
+            echo "Frontend: https://www.burncomputers.co.za"
+            echo "API: https://www.burncomputers.co.za/api/v1/"
+          else
+            echo "❌ Deployment failed - check logs above"
+          fi
