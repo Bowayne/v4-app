@@ -1,0 +1,56 @@
+╔═════════════════════════════════════════════════════════════════════════╗
+║                  V4 GITHUB ACTIONS - QUICK REFERENCE                    ║
+╚═════════════════════════════════════════════════════════════════════════╝
+
+STEP 1: ADD GITHUB SECRETS (5 minutes)
+─────────────────────────────────────────────────────────────────────────
+Go to: https://github.com/Bowayne/v4-app/settings/secrets/actions
+
+Add 4 secrets:
+  1. DEPLOY_HOST = burncomputers.co.za
+  2. DEPLOY_USER = burncisn
+  3. DEPLOY_PORT = 22
+  4. DEPLOY_PASSWORD = *!hnh8u@jUdc*T
+
+STEP 2: DEPLOY (30 minutes)
+─────────────────────────────────────────────────────────────────────────
+Option A - Automatic (push code):
+  git push origin master
+  → Workflow triggers automatically
+
+Option B - Manual (run via GitHub):
+  https://github.com/Bowayne/v4-app/actions
+  → Click "Deploy V4 to Production"
+  → Click "Run workflow"
+
+STEP 3: MONITOR (real-time)
+─────────────────────────────────────────────────────────────────────────
+https://github.com/Bowayne/v4-app/actions
+  → Click running workflow
+  → Watch logs as deployment progresses
+
+STEP 4: SETUP PYTHON APP (5 minutes, manual)
+─────────────────────────────────────────────────────────────────────────
+After deployment completes:
+
+1. Go to: https://burncomputers.co.za:2083
+2. Search: "Setup Python App"
+3. Create Application:
+   - Python: 3.8+
+   - Root: /home/burncisn/burn-v4-api/backend
+   - Startup: config/wsgi.py
+   - Entry: application
+   - Log: /home/burncisn/logs/v4/passenger.log
+4. Click: "Create"
+
+STEP 5: VERIFY
+─────────────────────────────────────────────────────────────────────────
+✓ Visit: https://www.burncomputers.co.za
+✓ Login: admin / admin
+✓ Check API: https://www.burncomputers.co.za/api/v1/
+
+TOTAL TIME: ~40 minutes (30 min auto + 5 min manual cPanel + 5 min verify)
+
+═══════════════════════════════════════════════════════════════════════════
+Status: ✅ READY TO DEPLOY (after secrets are added)
+═══════════════════════════════════════════════════════════════════════════
