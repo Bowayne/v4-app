@@ -14,6 +14,13 @@ import { useQuery } from '../hooks/useQuery';
 import { apiClient } from '../lib/api';
 import { formatCurrency, formatDate, formatDateTime, jobStatusLabel, toTitleCase, JOB_STATUS_OPTIONS, JOB_RESULT_LABELS, jobResultTextColor, formatPdfFilename } from '../lib/format';
 
+const TrashIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+    <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z" />
+    <path d="M10 11v6M14 11v6" />
+  </svg>
+);
+
 const repairSchema = z.object({
   fault_description: z.string().min(1, 'Fault description is required'),
   fault_category: z.string().min(1, 'Category is required'),
@@ -178,10 +185,33 @@ export function JobDetailsPage() {
     }
   };
 
-  const handleDeleteJob = async () => {
+  // Non-admin staff: delete goes ahead immediately (same as every other delete in the
+  // app -- it's a soft delete, recoverable from Recently Deleted). Admins get an extra
+  // review step first: a popup showing exactly what's about to be deleted, so a
+  // higher-consequence action doesn't happen from a stray click. See feedback memory
+  // on this project for why the friction is asymmetric this way.
+  const [showAdminDeleteConfirm, setShowAdminDeleteConfirm] = useState(false);
+  const [deletingJob, setDeletingJob] = useState(false);
+  const isAdmin = user?.role === 'administrator';
+
+  const performDeleteJob = async () => {
+    setDeletingJob(true);
+    try {
+      await apiClient.deleteJob(jobId!);
+      navigate(-1);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to delete job');
+      setDeletingJob(false);
+    }
+  };
+
+  const handleDeleteJobClick = () => {
+    if (isAdmin) {
+      setShowAdminDeleteConfirm(true);
+      return;
+    }
     if (!window.confirm(`Delete job ${job.job_number}? This cannot be undone.`)) return;
-    await apiClient.deleteJob(jobId!);
-    navigate(-1);
+    performDeleteJob();
   };
 
   const handleBackToJobs = async () => {
@@ -431,6 +461,18 @@ export function JobDetailsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <PermissionGate resource="jobs" action="pdf" recordOwnerId={job?.created_by}>
               <DocumentActions documents={quickPrintDocs} />
+            </PermissionGate>
+            <PermissionGate resource="jobs" action="delete" recordOwnerId={job?.created_by}>
+              <button
+                type="button"
+                title="Delete Job"
+                aria-label="Delete Job"
+                onClick={handleDeleteJobClick}
+                disabled={deletingJob}
+                className="p-2 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 transition"
+              >
+                <TrashIcon />
+              </button>
             </PermissionGate>
             <Button type="button" variant="primary" onClick={handleSaveDetails} disabled={savingDetails}>
               {savingDetails ? 'Saving...' : 'Save'}
@@ -775,15 +817,16 @@ export function JobDetailsPage() {
                     ref={(el) => { messageRefs.current[m.id] = el; }}
                     className={`flex ${m.sender_type === 'staff' ? 'justify-end' : 'justify-start'}`}
                   >
-                    <div className={`max-w-[75%] ${m.sender_type === 'staff' ? 'items-end' : 'items-start'} flex flex-col`}>
+                    <div className={`${editingMessageId === m.id ? 'w-full sm:max-w-[85%]' : 'max-w-[75%]'} ${m.sender_type === 'staff' ? 'items-end' : 'items-start'} flex flex-col`}>
                       {editingMessageId === m.id ? (
                         <div className="w-full">
                           <textarea
                             value={editText}
                             onChange={(e) => setEditText(e.target.value)}
-                            rows={2}
+                            autoFocus
+                            rows={5}
                             disabled={savingEdit}
-                            className="w-full border border-primary rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full min-w-[260px] border border-primary rounded-md px-3 py-2 text-sm resize-y focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                           <div className="flex justify-end gap-2 mt-1">
                             <button type="button" onClick={handleCancelEdit} className="text-[11px] text-gray-500 hover:underline">
@@ -919,12 +962,40 @@ export function JobDetailsPage() {
             Create Fault Report
           </Button>
           <PermissionGate resource="jobs" action="delete" recordOwnerId={job?.created_by}>
-            <Button type="button" variant="danger" className="ml-auto" onClick={handleDeleteJob}>
+            <Button type="button" variant="danger" className="ml-auto" onClick={handleDeleteJobClick}>
               Delete Job
             </Button>
           </PermissionGate>
         </div>
       </div>
+
+      {/* Admin delete review popup -- lets the admin see exactly what they're about to
+          delete before committing, rather than a bare browser confirm(). */}
+      <Modal isOpen={showAdminDeleteConfirm} onClose={() => setShowAdminDeleteConfirm(false)} title="Delete This Job?">
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">Review before deleting -- this moves the job to Recently Deleted (recoverable by an admin), but any linked quote or invoice will be orphaned from it.</p>
+          <div className="text-sm border border-gray-200 rounded-md divide-y">
+            <div className="px-3 py-2 flex justify-between"><span className="text-gray-500">Job</span><span className="font-semibold">{job?.job_number}</span></div>
+            <div className="px-3 py-2 flex justify-between"><span className="text-gray-500">Customer</span><span className="font-semibold">{job?.customer_name}</span></div>
+            <div className="px-3 py-2 flex justify-between"><span className="text-gray-500">Device</span><span className="font-semibold">{[job?.device_brand, job?.device_model].filter(Boolean).join(' ') || '—'}</span></div>
+            <div className="px-3 py-2 flex justify-between"><span className="text-gray-500">Status</span><span className="font-semibold">{job?.status ? jobStatusLabel(job.status) : '—'}</span></div>
+            {(linkedQuote || linkedInvoice) && (
+              <div className="px-3 py-2 flex justify-between text-amber-700">
+                <span>Linked records</span>
+                <span className="font-semibold">{[linkedQuote && `Quote ${linkedQuote.quote_number}`, linkedInvoice && `Invoice ${linkedInvoice.invoice_number}`].filter(Boolean).join(', ')}</span>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" onClick={() => setShowAdminDeleteConfirm(false)} disabled={deletingJob}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" onClick={() => { setShowAdminDeleteConfirm(false); performDeleteJob(); }} disabled={deletingJob}>
+              {deletingJob ? 'Deleting...' : 'Yes, Delete Job'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Add Repair Modal */}
       <Modal isOpen={showRepairModal} onClose={() => { setShowRepairModal(false); setEditingRepairId(null); }} title={editingRepairId ? 'Edit Repair' : 'Add Repair'}>

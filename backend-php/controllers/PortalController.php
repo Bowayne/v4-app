@@ -901,8 +901,18 @@ class PortalController {
         $checklistFeeRequested = false;
         if (!empty($data['checklist_fee_requested']) && $quote['job_id']) {
             $checklistFeeRequested = true;
-            $this->pdo->prepare("UPDATE jobs SET checklist_fee_status = 'requested', checklist_fee_requested_at = NOW(), status = 'preparing_checklist' WHERE id = ? AND checklist_fee_status IS NULL")
-                ->execute([$quote['job_id']]);
+            $preFeeStmt = $this->pdo->prepare("SELECT status FROM jobs WHERE id = ?");
+            $preFeeStmt->execute([$quote['job_id']]);
+            $statusBeforeFee = $preFeeStmt->fetchColumn();
+            $feeUpdateStmt = $this->pdo->prepare("UPDATE jobs SET checklist_fee_status = 'requested', checklist_fee_requested_at = NOW(), status = 'preparing_checklist' WHERE id = ? AND checklist_fee_status IS NULL");
+            $feeUpdateStmt->execute([$quote['job_id']]);
+            // Keep job_status_history (and therefore "time in current status") accurate --
+            // only log a transition if the status actually changed (guarded by the AND
+            // checklist_fee_status IS NULL above, so a re-request doesn't double-log).
+            if ($feeUpdateStmt->rowCount() > 0 && $statusBeforeFee !== 'preparing_checklist') {
+                $this->pdo->prepare("INSERT INTO job_status_history (job_id, from_status, to_status) VALUES (?, ?, 'preparing_checklist')")
+                    ->execute([$quote['job_id'], $statusBeforeFee]);
+            }
             $this->audit->log('CHECKLIST_FEE_REQUESTED', 'Job', $quote['job_id'], null, null,
                 "Diagnostic checklist fee requested via portal by {$staff['name']}");
         }
@@ -1059,6 +1069,10 @@ HTML;
         }
 
         $this->pdo->prepare("UPDATE jobs SET checklist_fee_status = 'cancelled', status = 'intake' WHERE id = ?")->execute([$jobId]);
+        if ($job['status'] !== 'intake') {
+            $this->pdo->prepare("INSERT INTO job_status_history (job_id, from_status, to_status) VALUES (?, ?, 'intake')")
+                ->execute([$jobId, $job['status']]);
+        }
         $this->audit->log('CHECKLIST_FEE_CANCELLED', 'Job', $jobId, null, null,
             "Diagnostic checklist fee request cancelled via portal by {$staff['name']}");
 

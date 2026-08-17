@@ -208,61 +208,67 @@ export function JobsListPage() {
                 onClick={() => navigate(`/jobs/${job.id}`)}
                 className="bg-white p-4 rounded-lg shadow hover:shadow-lg transition cursor-pointer"
               >
-                <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                  <div onClick={(e) => toggleSelect(job.id, e)} className="flex-none flex items-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(job.id)}
-                      onChange={() => {}}
-                      title="Select for delivery note"
-                    />
+                {/* Grid layout (2026-08-17, replaces the old flex-wrap row) -- every field gets
+                    its own track so nothing wraps unpredictably or piles up on one side at
+                    in-between widths. See feedback memory for the revert path if this doesn't
+                    read better in practice. */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-4 gap-y-3 items-start">
+                  <div className="col-span-2 sm:col-span-1 flex items-start gap-2 min-w-0">
+                    <div onClick={(e) => toggleSelect(job.id, e)} className="flex-none pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(job.id)}
+                        onChange={() => {}}
+                        title="Select for delivery note"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      {/* Stock code is the primary identifier for pawn-shop customers (Cash
+                          Crusaders etc.) -- shown big/bold with job number small underneath,
+                          swapped from the old job-number-primary layout per user's call
+                          2026-08-10. Falls back to job number as the bold line when a job has
+                          no stock code (not every job has one). */}
+                      {job.stock_code ? (
+                        <>
+                          <p className="text-xs text-gray-600 uppercase">Stock #</p>
+                          <p className="font-semibold truncate flex items-center gap-1">
+                            {job.stock_code}
+                            {job.unread_messages > 0 && (
+                              <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold bg-red-600 text-white rounded-full">
+                                {job.unread_messages}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[10px] text-gray-500 truncate">Job: {job.job_number}</p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-xs text-gray-600 uppercase">Job #</p>
+                          <p className="font-semibold truncate flex items-center gap-1">
+                            {job.job_number}
+                            {job.unread_messages > 0 && (
+                              <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold bg-red-600 text-white rounded-full">
+                                {job.unread_messages}
+                              </span>
+                            )}
+                          </p>
+                        </>
+                      )}
+                      {job.created_by_name && <p className="text-[10px] text-gray-500 truncate">by {job.created_by_name}</p>}
+                    </div>
                   </div>
-                  <div className="flex-none w-24 sm:w-28">
-                    {/* Stock code is the primary identifier for pawn-shop customers (Cash
-                        Crusaders etc.) -- shown big/bold with job number small underneath,
-                        swapped from the old job-number-primary layout per user's call
-                        2026-08-10. Falls back to job number as the bold line when a job has
-                        no stock code (not every job has one). */}
-                    {job.stock_code ? (
-                      <>
-                        <p className="text-xs text-gray-600 uppercase">Stock #</p>
-                        <p className="font-semibold truncate flex items-center gap-1">
-                          {job.stock_code}
-                          {job.unread_messages > 0 && (
-                            <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold bg-red-600 text-white rounded-full">
-                              {job.unread_messages}
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-[10px] text-gray-500 truncate">Job: {job.job_number}</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-xs text-gray-600 uppercase">Job #</p>
-                        <p className="font-semibold truncate flex items-center gap-1">
-                          {job.job_number}
-                          {job.unread_messages > 0 && (
-                            <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold bg-red-600 text-white rounded-full">
-                              {job.unread_messages}
-                            </span>
-                          )}
-                        </p>
-                      </>
-                    )}
-                    {job.created_by_name && <p className="text-[10px] text-gray-500 truncate">by {job.created_by_name}</p>}
-                  </div>
-                  <div className="flex-1 min-w-[7rem] sm:basis-1/4">
+                  <div className="min-w-0">
                     <p className="text-xs text-gray-600 uppercase">Customer</p>
                     <p className="font-semibold truncate">{job.customer_name}</p>
                   </div>
-                  <div className="w-full sm:w-auto sm:flex-1 sm:min-w-0 sm:basis-1/3 order-last sm:order-none">
+                  <div className="min-w-0 col-span-2 sm:col-span-2 lg:col-span-1">
                     <p className="text-xs text-gray-600 uppercase">Device</p>
                     <p className="font-semibold truncate">
                       {job.device_brand} {job.device_model}
                     </p>
                     <p className="text-sm text-gray-600 truncate">{job.device_serial_number}</p>
                   </div>
-                  <div className="flex-1 min-w-[9rem] sm:flex-none sm:w-60" onClick={(e) => e.stopPropagation()}>
+                  <div className="min-w-0" onClick={(e) => e.stopPropagation()}>
                     <p className="text-xs text-gray-600 uppercase">Status</p>
                     <select
                       value={job.status}
@@ -278,16 +284,29 @@ export function JobsListPage() {
                         <option key={s} value={s}>{jobStatusLabel(s)}</option>
                       ))}
                     </select>
-                    {job.status === 'in-progress' && job.in_progress_since && (
-                      <p className="text-[10px] text-gray-500 mt-0.5">Day {daysSince(job.in_progress_since)}</p>
-                    )}
+                    {(() => {
+                      const days = daysSince(job.status_changed_at || job.intake_date);
+                      if (days === null) return null;
+                      const stale = days >= 5;
+                      return (
+                        <p className={`text-[10px] mt-0.5 flex items-center gap-1 ${stale ? 'text-amber-700 font-semibold' : 'text-gray-500'}`}>
+                          {stale && (
+                            <span className="relative flex h-2 w-2 flex-none" title={`${days} days in this status without a change -- needs attention`}>
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-600" />
+                            </span>
+                          )}
+                          {days === 0 ? 'Today' : days === 1 ? '1 day in this status' : `${days} days in this status`}
+                        </p>
+                      );
+                    })()}
                     {job.approved_by && (
                       <p className={`text-[10px] mt-0.5 truncate ${job.decision_status === 'declined' ? 'text-red-600' : 'text-gray-500'}`}>
                         {job.decision_status === 'declined' ? 'Declined' : 'Approved'} by {job.approved_by} on {formatDateTime(job.approved_at)}
                       </p>
                     )}
                   </div>
-                  <div className="flex-1 min-w-[6rem] sm:flex-none sm:w-28" onClick={(e) => e.stopPropagation()}>
+                  <div className="min-w-0" onClick={(e) => e.stopPropagation()}>
                     <p className="text-xs text-gray-600 uppercase">Repair Result</p>
                     <select
                       value={job.result || ''}
@@ -300,20 +319,24 @@ export function JobsListPage() {
                       ))}
                     </select>
                   </div>
-                  {job.invoice_id && (
-                    <div className="flex-none w-32" onClick={(e) => e.stopPropagation()}>
-                      <PaymentStatusControl
-                        invoiceId={job.invoice_id}
-                        status={job.invoice_status}
-                        amountRemaining={parseFloat(job.invoice_total_amount || 0) - parseFloat(job.invoice_amount_paid || 0)}
-                        onChanged={refetch}
-                      />
+                  <div className="min-w-0 flex flex-col items-start sm:items-end gap-1.5">
+                    {job.invoice_id && (
+                      <div className="w-full sm:w-32" onClick={(e) => e.stopPropagation()}>
+                        <PaymentStatusControl
+                          invoiceId={job.invoice_id}
+                          status={job.invoice_status}
+                          amountRemaining={parseFloat(job.invoice_total_amount || 0) - parseFloat(job.invoice_amount_paid || 0)}
+                          onChanged={refetch}
+                        />
+                      </div>
+                    )}
+                    <div className="text-left sm:text-right">
+                      <p className="text-xs text-gray-600 uppercase">Intake Date</p>
+                      <p className="font-semibold whitespace-nowrap">{formatDate(job.intake_date)}</p>
                     </div>
-                  )}
-                  <div className="flex-none text-right">
-                    <p className="text-xs text-gray-600 uppercase">Intake Date</p>
-                    <p className="font-semibold whitespace-nowrap">{formatDate(job.intake_date)}</p>
                   </div>
+                </div>
+                <div className="flex justify-end gap-2 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
                   <PermissionGate resource="documents" action="upload">
                     <div className="flex-none p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-inner">
                       <button

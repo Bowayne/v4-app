@@ -62,6 +62,7 @@ class JobsController {
                         cb.full_name as created_by_name,
                         (SELECT COUNT(*) FROM job_messages jm WHERE jm.job_id = j.id AND jm.sender_type = 'customer' AND jm.read_by_staff = 0 AND jm.deleted_at IS NULL) as unread_messages,
                         (SELECT MAX(changed_at) FROM job_status_history jsh WHERE jsh.job_id = j.id AND jsh.to_status = 'in-progress') as in_progress_since,
+                        (SELECT MAX(changed_at) FROM job_status_history jsh WHERE jsh.job_id = j.id) as status_changed_at,
                         " . self::DECISION_SUBQUERY . ",
                         (SELECT id FROM invoices i WHERE i.job_id = j.id AND i.status != 'void' AND i.deleted_at IS NULL ORDER BY i.created_at DESC LIMIT 1) as invoice_id,
                         (SELECT status FROM invoices i WHERE i.job_id = j.id AND i.status != 'void' AND i.deleted_at IS NULL ORDER BY i.created_at DESC LIMIT 1) as invoice_status,
