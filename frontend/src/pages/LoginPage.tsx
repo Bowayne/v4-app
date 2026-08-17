@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { useForm } from '../hooks/useForm';
 import { TextField, Button } from '../components/FormFields';
 import { apiClient } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const loginSchema = z.object({
   username: z.string().min(1, 'Username is required'),
@@ -11,12 +12,14 @@ const loginSchema = z.object({
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const { refetch } = useAuth();
   const { values, errors, isSubmitting, submitError, handleChange, handleSubmit } = useForm(
     loginSchema,
     async (data) => {
       const response = await apiClient.login(data.username, data.password);
-      localStorage.setItem('auth_token', response.data.token);
-      navigate('/jobs');
+      localStorage.setItem('auth_token', response.data.data.token);
+      refetch();
+      navigate('/');
     }
   );
 
@@ -64,9 +67,6 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-gray-600 mt-4">
-          For testing, use admin/admin (after creating superuser)
-        </p>
       </div>
     </div>
   );

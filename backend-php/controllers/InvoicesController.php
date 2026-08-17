@@ -24,6 +24,14 @@ class InvoicesController {
         (SELECT MAX(timestamp) FROM audit_log WHERE entity_type = 'Invoice' AND entity_id = i.id AND action = 'DOWNLOADED') as last_downloaded_at,
         (SELECT MAX(timestamp) FROM audit_log WHERE entity_type = 'Invoice' AND entity_id = i.id AND action = 'REMINDER_SENT') as last_reminded_at";
 
+    // Who approved the quote this invoice came from, and when -- checks the invoice's own
+    // quote_id first, falling back to any quote on the same job (covers a direct "Create
+    // Invoice Directly" invoice that wasn't itself linked to the quote_id). Only ever a quote
+    // that was actually decided on (approved or since converted), never a declined one.
+    const APPROVAL_SUBQUERY = "
+        (SELECT decided_by FROM quotes q WHERE (q.id = i.quote_id OR q.job_id = i.job_id) AND q.decided_by IS NOT NULL AND q.status IN ('approved', 'converted') ORDER BY q.decided_at DESC LIMIT 1) as approved_by,
+        (SELECT decided_at FROM quotes q WHERE (q.id = i.quote_id OR q.job_id = i.job_id) AND q.decided_by IS NOT NULL AND q.status IN ('approved', 'converted') ORDER BY q.decided_at DESC LIMIT 1) as approved_at";
+
     public function __construct($pdo, $payload = null) {
         $this->pdo = $pdo;
         $this->payload = $payload;
@@ -104,7 +112,8 @@ class InvoicesController {
             SELECT i.*, c.name as customer_name, c.phone as customer_phone,
                    d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
                    j.job_number, j.stock_code, j.result as job_result,
-                   " . self::ACTIVITY_SUBQUERY . "
+                   " . self::ACTIVITY_SUBQUERY . ",
+                   " . self::APPROVAL_SUBQUERY . "
             FROM invoices i
             LEFT JOIN customers c ON i.customer_id = c.id
             LEFT JOIN jobs j ON i.job_id = j.id
@@ -152,7 +161,8 @@ class InvoicesController {
                    owner.name as owner_name,
                    d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
                    j.customer_complaint as job_customer_complaint, j.shop_recommendation as job_shop_recommendation, j.result as job_result, j.negligence as job_negligence,
-                   " . self::ACTIVITY_SUBQUERY . "
+                   " . self::ACTIVITY_SUBQUERY . ",
+                   " . self::APPROVAL_SUBQUERY . "
             FROM invoices i
             LEFT JOIN customers c ON i.customer_id = c.id
             LEFT JOIN customers owner ON c.owner_customer_id = owner.id

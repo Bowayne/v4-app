@@ -72,3 +72,18 @@ Thumbs.db
 *.bak
 *.swp
 *~
+
+# Secrets -- live production credentials, never commit these
+/backend-php/config/database.php
+/backend-php/config/smtp.php
+/backend-php/config/auth.php
+/backend-php/config/onedrive.php
+
+# Deploy artifacts / packaging
+/.deploy_package/
+/.v4-deploy-package/
+/backups/
+*.zip
+
+# Unrelated nested repo (not part of V4 -- has its own git history)
+/FRP-Fapper/

@@ -1,142 +1,161 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { Layout } from '../components/Layout';
-import { TextField, SelectField, TextareaField, Button } from '../components/FormFields';
+import { SelectField, TextField, TextareaField, Button } from '../components/FormFields';
+import { CustomerPicker } from '../components/CustomerPicker';
+import { LineItemsEditor, LineItem } from '../components/LineItemsEditor';
 import { useForm } from '../hooks/useForm';
 import { useQuery } from '../hooks/useQuery';
 import { apiClient } from '../lib/api';
+import { formatCurrency, toTitleCase } from '../lib/format';
 
 const quoteSchema = z.object({
-  job_uuid: z.string().min(1, 'Job is required'),
+  customer_id: z.string().optional(),
   discount_type: z.string().optional(),
   discount_amount: z.string().optional(),
-  vat_enabled: z.string().optional(),
   notes: z.string().optional(),
+  subject: z.string().optional(),
 });
 
 export function CreateQuotePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const jobId = searchParams.get('jobId');
+  const isJobQuote = !!jobId;
 
-  const [lineItems, setLineItems] = useState<any[]>([]);
-  const [totals, setTotals] = useState({
-    subtotal: 0,
-    discount: 0,
-    tax: 0,
-    total: 0,
-  });
+  const [lineItems, setLineItems] = useState<LineItem[]>(isJobQuote ? [] : [{ description: '', qty: 1, rate: 0, amount: 0 }]);
+  const [totals, setTotals] = useState({ subtotal: 0, discount: 0, tax: 0, total: 0 });
 
-  const { data: job, isLoading: jobLoading } = useQuery(() =>
-    apiClient.getJob(jobId || ''),
-    { skip: !jobId }
+  const { data: job, isLoading: jobLoading } = useQuery<any>(
+    () => apiClient.getJob(jobId || ''),
+    [jobId],
+    { skip: !isJobQuote }
   );
 
-  const { data: repairs, isLoading: repairsLoading } = useQuery(() =>
-    apiClient.getJobRepairs(jobId || ''),
-    { skip: !jobId }
+  const { data: repairs } = useQuery<any[]>(
+    () => apiClient.getJobRepairs(jobId || ''),
+    [jobId],
+    { skip: !isJobQuote }
   );
+
+  const [isDraft, setIsDraft] = useState(false);
 
   const { values, errors, isSubmitting, submitError, handleChange, handleSubmit } = useForm(
     quoteSchema,
     async (data) => {
+      const customerId = isJobQuote ? job?.customer_id : data.customer_id;
+      if (!customerId) return;
+      const cleanItems = lineItems.filter((i) => i.description.trim() && i.amount > 0);
       const quoteData = {
-        job: jobId,
-        customer: job?.customer?.customer_uuid,
-        line_items_json: lineItems,
+        job_id: isJobQuote ? jobId : null,
+        customer_id: customerId,
+        line_items_json: cleanItems,
         discount_type: data.discount_type || 'fixed',
         discount_amount: data.discount_amount ? parseFloat(data.discount_amount) : 0,
-        vat_enabled: data.vat_enabled === 'true',
-        notes: data.notes,
-        quote_status: 'draft',
+        description: data.notes,
+        subject: data.subject || null,
+        is_draft: isDraft ? 1 : 0,
+        status: isDraft ? 'draft' : 'pending_approval',
       };
       await apiClient.createQuote(quoteData);
-      navigate('/quotes');
+      if (isJobQuote && jobId && !isDraft) {
+        await apiClient.updateJob(jobId, { status: 'pending_approval' });
+      }
+      navigate(-1);
     }
   );
 
-  // Initialize line items from repairs when job loads
   useEffect(() => {
-    if (repairs && repairs.length > 0) {
+    if (isJobQuote && repairs && repairs.length > 0) {
       const items = repairs.map((repair: any) => ({
-        description: repair.fault_description,
-        quantity: 1,
-        rate: repair.estimated_cost,
-        amount: repair.estimated_cost,
+        description: toTitleCase(repair.fault_description),
+        qty: 1,
+        rate: parseFloat(repair.estimated_cost) || 0,
+        amount: parseFloat(repair.estimated_cost) || 0,
       }));
       setLineItems(items);
-      calculateTotals(items, parseFloat(values.discount_amount || '0'));
     }
-  }, [repairs]);
+  }, [repairs, isJobQuote]);
 
-  // Recalculate totals when discount changes
   useEffect(() => {
-    calculateTotals(lineItems, parseFloat(values.discount_amount || '0'));
-  }, [values.discount_amount, values.vat_enabled]);
-
-  const calculateTotals = (items: any[], discount: number) => {
-    const subtotal = items.reduce((sum, item) => sum + (item.amount || 0), 0);
-    const discountAmount = values.discount_type === 'percentage'
-      ? (subtotal * discount) / 100
-      : discount;
-    const afterDiscount = subtotal - discountAmount;
-    const tax = values.vat_enabled === 'true' ? afterDiscount * 0.15 : 0;
-    const total = afterDiscount + tax;
-
-    setTotals({
-      subtotal,
-      discount: discountAmount,
-      tax,
-      total,
-    });
-  };
+    const subtotal = lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const discount = parseFloat(values.discount_amount || '0');
+    const discountAmount = values.discount_type === 'percentage' ? (subtotal * discount) / 100 : discount;
+    const total = subtotal - discountAmount; // VAT disabled — not yet VAT registered
+    setTotals({ subtotal, discount: discountAmount, tax: 0, total });
+  }, [lineItems, values.discount_amount, values.discount_type]);
 
   if (jobLoading) return <Layout><div>Loading...</div></Layout>;
+
+  const canSubmit = isJobQuote
+    ? lineItems.some((i) => i.description.trim() && i.amount > 0)
+    : !!values.customer_id && lineItems.some((i) => i.description.trim() && i.amount > 0);
 
   return (
     <Layout>
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6">Create Quote</h1>
+        <h1 className="text-3xl font-bold mb-6">
+          {isJobQuote ? 'Create Quote (Job)' : 'Create Quote (General)'}
+        </h1>
 
         {submitError && (
-          <div className="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
-            {submitError}
-          </div>
+          <div className="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">{submitError}</div>
         )}
 
         <form onSubmit={handleSubmit} className="bg-white p-6 rounded-lg shadow">
-          {/* Quote Summary */}
-          <div className="mb-6 p-4 bg-gray-50 rounded">
-            <h2 className="text-lg font-semibold mb-3">Quote for</h2>
-            <p className="text-gray-800">
-              <span className="font-semibold">{job?.customer?.name}</span> •{' '}
-              <span>{job?.device?.brand} {job?.device?.model}</span>
-            </p>
-          </div>
-
-          {/* Line Items */}
-          <div className="mb-6 border-t pt-4">
-            <h2 className="text-lg font-semibold mb-4">Repair Items</h2>
-            <div className="space-y-2">
-              {lineItems.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded">
-                  <div className="flex-1">
-                    <p className="font-medium">{item.description}</p>
-                    <p className="text-sm text-gray-600">
-                      {item.quantity} × R {item.rate?.toFixed(2)}
-                    </p>
-                  </div>
-                  <p className="font-semibold text-primary">
-                    R {item.amount?.toFixed(2)}
-                  </p>
-                </div>
-              ))}
+          {isJobQuote ? (
+            <div className="mb-6 p-4 bg-gray-50 rounded">
+              <h2 className="text-lg font-semibold mb-3">Quote for</h2>
+              <p className="text-gray-800">
+                <span className="font-semibold">{job?.customer_name}</span> •{' '}
+                <span>{job?.device_brand} {job?.device_model}</span>
+              </p>
             </div>
+          ) : (
+            <div className="mb-6">
+              <CustomerPicker
+                value={values.customer_id || ''}
+                onChange={(id) => handleChange({ target: { name: 'customer_id', value: id } } as any)}
+                disabled={isSubmitting}
+              />
+              <p className="text-xs text-gray-500 mt-2">
+                General quote — not linked to any job (e.g. office equipment, networking, call-outs).
+              </p>
+            </div>
+          )}
+
+          <div className="mb-6 bg-amber-50 p-4 border border-amber-300 rounded-md">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isDraft}
+                onChange={(e) => setIsDraft(e.target.checked)}
+                disabled={isSubmitting}
+                className="w-4 h-4 text-primary rounded mt-0.5"
+              />
+              <div>
+                <span className="font-semibold text-amber-900 text-sm">Draft Quote (Requires Admin Review)</span>
+                <p className="text-xs text-amber-700 mt-0.5">
+                  {isDraft
+                    ? 'Checked — locked as draft, hidden from client, and job status stays "Being Diagnosed".'
+                    : 'Unticked — quote will automatically reflect for client after 15 minutes as "Pending Decision".'}
+                </p>
+              </div>
+            </label>
           </div>
 
-          {/* Discount */}
-          <div className="mb-6 grid grid-cols-2 gap-4 border-t pt-4">
+          <div className="mb-6 border-t pt-4">
+            <h2 className="text-lg font-semibold mb-4">Line Items</h2>
+            {isJobQuote && lineItems.length === 0 && (
+              <p className="text-sm text-gray-600 mb-2">
+                No identified repairs on this job yet — add them below, or from the job details page.
+              </p>
+            )}
+            <LineItemsEditor items={lineItems} onChange={setLineItems} disabled={isSubmitting} />
+          </div>
+
+          <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-4 border-t pt-4">
             <SelectField
               label="Discount Type"
               name="discount_type"
@@ -159,60 +178,42 @@ export function CreateQuotePage() {
             />
           </div>
 
-          {/* VAT */}
-          <div className="mb-6">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="vat_enabled"
-                checked={values.vat_enabled === 'true'}
-                onChange={(e) =>
-                  handleChange({
-                    target: {
-                      name: 'vat_enabled',
-                      value: e.target.checked ? 'true' : 'false',
-                    },
-                  } as any)
-                }
-                disabled={isSubmitting}
-                className="rounded"
-              />
-              <span className="text-sm font-medium text-gray-700">
-                Apply VAT (15%)
-              </span>
-            </label>
+          <div className="mb-6 p-3 bg-orange-50 border border-orange-200 rounded text-sm text-orange-800">
+            VAT is currently disabled — not yet VAT registered. This will be a <strong>Non-VAT Quote</strong>.
           </div>
 
-          {/* Totals */}
           <div className="mb-6 p-4 bg-blue-50 rounded border-2 border-primary">
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal</span>
-                <span className="font-semibold">R {totals.subtotal.toFixed(2)}</span>
+                <span className="font-semibold">{formatCurrency(totals.subtotal)}</span>
               </div>
               {totals.discount > 0 && (
                 <div className="flex justify-between text-red-600">
                   <span>Discount</span>
-                  <span>-R {totals.discount.toFixed(2)}</span>
-                </div>
-              )}
-              {totals.tax > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-gray-600">VAT (15%)</span>
-                  <span className="font-semibold">R {totals.tax.toFixed(2)}</span>
+                  <span>-{formatCurrency(totals.discount)}</span>
                 </div>
               )}
               <div className="pt-2 border-t-2 border-primary flex justify-between text-lg">
                 <span className="font-bold">Total</span>
-                <span className="font-bold text-primary">R {totals.total.toFixed(2)}</span>
+                <span className="font-bold text-primary">{formatCurrency(totals.total)}</span>
               </div>
             </div>
           </div>
 
-          {/* Notes */}
           <div className="mb-6">
+            <TextField
+              label="Subject (optional -- shown on the PDF only when filled in)"
+              titleCase
+              name="subject"
+              value={values.subject || ''}
+              onChange={handleChange}
+              placeholder="Leave blank to omit from the PDF"
+              disabled={isSubmitting}
+            />
             <TextareaField
               label="Quote Notes"
+              titleCase
               name="notes"
               value={values.notes || ''}
               onChange={handleChange}
@@ -222,22 +223,11 @@ export function CreateQuotePage() {
             />
           </div>
 
-          {/* Actions */}
           <div className="flex gap-3 border-t pt-4">
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={isSubmitting}
-              className="flex-1"
-            >
+            <Button type="submit" variant="primary" disabled={isSubmitting || !canSubmit} className="flex-1">
               {isSubmitting ? 'Creating Quote...' : 'Create Quote'}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => navigate('/jobs')}
-              disabled={isSubmitting}
-            >
+            <Button type="button" variant="secondary" onClick={() => navigate(-1)} disabled={isSubmitting}>
               Cancel
             </Button>
           </div>

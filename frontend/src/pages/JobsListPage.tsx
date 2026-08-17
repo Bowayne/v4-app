@@ -1,22 +1,59 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { Button } from '../components/FormFields';
 import { PermissionGate } from '../components/PermissionGate';
 import { PaymentStatusControl } from '../components/PaymentStatusControl';
-import { StatusFilterChips } from '../components/StatusFilterChips';
 import { useQuery } from '../hooks/useQuery';
 import { usePreservedListState } from '../hooks/usePreservedListState';
 import { usePersistedToggle } from '../hooks/usePersistedToggle';
 import { apiClient } from '../lib/api';
-import { formatDate, jobStatusLabel, statusLabelMatches, JOB_STATUS_OPTIONS, daysSince } from '../lib/format';
+import { formatDate, formatDateTime, jobStatusLabel, jobStatusBadgeClass, statusLabelMatches, JOB_STATUS_OPTIONS, JOB_RESULT_LABELS, jobResultTextColor, daysSince } from '../lib/format';
 
 export function JobsListPage() {
   const navigate = useNavigate();
   const { search, setSearch } = usePreservedListState();
   const [showAll, setShowAll] = usePersistedToggle('jobs');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [statusFilter, setStatusFilter] = useState('');
+  const [importingJobId, setImportingJobId] = useState<number | null>(null);
+  const [importProgress, setImportProgress] = useState('');
+  const importFileInput = useRef<HTMLInputElement>(null);
+  const importTargetJob = useRef<{ id: number; customerId: number } | null>(null);
+
+  const handleImportClick = (job: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    importTargetJob.current = { id: job.id, customerId: job.customer_id };
+    importFileInput.current?.click();
+  };
+
+  // Uploads sequentially (not Promise.all) so DocumentsController's auto-numbering sees each
+  // prior file before picking the next one's _NNN suffix -- parallel requests would race and
+  // could land on the same number.
+  const handleImportFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    const target = importTargetJob.current;
+    if (!target || files.length === 0) return;
+
+    setImportingJobId(target.id);
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      setImportProgress(`${i + 1}/${files.length}`);
+      try {
+        await apiClient.uploadDocument({
+          file: files[i],
+          customer_id: target.customerId,
+          job_id: target.id,
+          category: 'other',
+        });
+      } catch {
+        failed++;
+      }
+    }
+    setImportingJobId(null);
+    setImportProgress('');
+    e.target.value = '';
+    if (failed > 0) alert(`${failed} of ${files.length} file(s) failed to import.`);
+  };
 
   // Opens the direct PDF endpoint URL (not a manually-fetched blob) and tries to
   // auto-trigger its print dialog -- see DocumentActions.tsx's handleQuickPrint for the
@@ -34,7 +71,7 @@ export function JobsListPage() {
     });
   };
 
-  const { data: jobs, isLoading, refetch } = useQuery<any[]>(
+  const { data: jobs, isLoading, error, refetch } = useQuery<any[]>(
     () => apiClient.getJobs({ show_all: showAll ? '1' : '0', per_page: 100 }),
     [showAll]
   );
@@ -51,24 +88,14 @@ export function JobsListPage() {
     refetch();
   };
 
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const job of jobs || []) {
-      counts[job.status] = (counts[job.status] || 0) + 1;
-    }
-    return counts;
-  }, [jobs]);
-
   const filteredJobs = useMemo(() => {
     if (!jobs) return [];
     let result = jobs;
-    if (statusFilter) {
-      result = result.filter((job: any) => job.status === statusFilter);
-    } else if (!search) {
+    if (!search && !showAll) {
       // Returned jobs are done and no longer actionable -- high volume and rarely useful to
-      // browse, so hidden from the general "All" view by default even with Show All ticked.
-      // Still reachable via the Returned chip, and via search (a specific job/customer lookup
-      // shouldn't come up empty just because that job's since been returned).
+      // browse, so hidden from the general "All" view by default. Show All reveals them (same
+      // toggle that reveals completed/invoiced). Still reachable via search (a specific
+      // job/customer lookup shouldn't come up empty just because that job's since been returned).
       result = result.filter((job: any) => job.status !== 'returned');
     }
     if (search) {
@@ -86,7 +113,7 @@ export function JobsListPage() {
       );
     }
     return result;
-  }, [jobs, search, statusFilter]);
+  }, [jobs, search, showAll]);
 
   const selectedJobs = useMemo(
     () => (jobs || []).filter((j: any) => selectedIds.has(j.id)),
@@ -113,28 +140,18 @@ export function JobsListPage() {
     navigate(`/delivery-notes/new?jobIds=${Array.from(selectedIds).join(',')}`);
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: Record<string, string> = {
-      pending_collection: 'bg-indigo-100 text-indigo-800',
-      intake: 'bg-yellow-100 text-yellow-800',
-      pending_approval: 'bg-amber-100 text-amber-800',
-      approved_admin: 'bg-emerald-100 text-emerald-800',
-      diagnosis: 'bg-blue-100 text-blue-800',
-      'in-progress': 'bg-orange-100 text-orange-800',
-      waiting_for_parts: 'bg-yellow-200 text-yellow-900',
-      preparing_checklist: 'bg-pink-100 text-pink-800',
-      ready_for_collection: 'bg-teal-100 text-teal-800',
-      returned: 'bg-cyan-100 text-cyan-800',
-      completed: 'bg-green-100 text-green-800',
-      invoiced: 'bg-purple-100 text-purple-800',
-      paid: 'bg-green-100 text-green-800',
-      void: 'bg-red-100 text-red-800',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
+  const getStatusColor = jobStatusBadgeClass;
 
   return (
     <Layout>
+      <input
+        ref={importFileInput}
+        type="file"
+        multiple
+        accept="image/*,.pdf"
+        className="hidden"
+        onChange={handleImportFilesSelected}
+      />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl sm:text-3xl font-bold">Jobs</h1>
@@ -171,19 +188,14 @@ export function JobsListPage() {
           />
           <label className="flex items-center gap-2 text-sm text-gray-700 whitespace-nowrap">
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-            Show All (incl. completed/invoiced)
+            Show All (incl. completed/invoiced/returned)
           </label>
         </div>
 
-        <StatusFilterChips
-          options={JOB_STATUS_OPTIONS.map((s) => ({ value: s, label: jobStatusLabel(s) }))}
-          active={statusFilter}
-          onChange={setStatusFilter}
-          counts={statusCounts}
-        />
-
         {isLoading ? (
           <div className="text-center py-12 text-gray-600">Loading jobs...</div>
+        ) : error ? (
+          <div className="p-4 bg-red-100 border border-red-400 text-red-700 rounded">{error}</div>
         ) : filteredJobs.length === 0 ? (
           <div className="text-center py-12 text-gray-600">
             {jobs?.length === 0 ? 'No jobs yet' : 'No matching jobs'}
@@ -270,23 +282,22 @@ export function JobsListPage() {
                       <p className="text-[10px] text-gray-500 mt-0.5">Day {daysSince(job.in_progress_since)}</p>
                     )}
                     {job.approved_by && (
-                      <p className="text-[10px] text-gray-500 mt-0.5 truncate">
-                        Approved by {job.approved_by} on {formatDate(job.approved_at)}
+                      <p className={`text-[10px] mt-0.5 truncate ${job.decision_status === 'declined' ? 'text-red-600' : 'text-gray-500'}`}>
+                        {job.decision_status === 'declined' ? 'Declined' : 'Approved'} by {job.approved_by} on {formatDateTime(job.approved_at)}
                       </p>
                     )}
                   </div>
                   <div className="flex-1 min-w-[6rem] sm:flex-none sm:w-28" onClick={(e) => e.stopPropagation()}>
-                    <p className="text-xs text-gray-600 uppercase">Repair Status</p>
+                    <p className="text-xs text-gray-600 uppercase">Repair Result</p>
                     <select
                       value={job.result || ''}
                       onChange={(e) => handleResultChange(job.id, e.target.value)}
-                      className={`w-full px-2 py-1 border border-gray-300 rounded-md text-sm font-semibold cursor-pointer ${
-                        job.result === 'fix' ? 'text-green-700' : job.result === 'no-fix' ? 'text-red-700' : 'text-gray-500'
-                      }`}
+                      className={`w-full px-2 py-1 border border-gray-300 rounded-md text-sm font-semibold cursor-pointer ${jobResultTextColor(job.result)}`}
                     >
                       <option value="">Pending</option>
-                      <option value="fix">Fix</option>
-                      <option value="no-fix">No-Fix</option>
+                      {Object.keys(JOB_RESULT_LABELS).map((r) => (
+                        <option key={r} value={r}>{JOB_RESULT_LABELS[r]}</option>
+                      ))}
                     </select>
                   </div>
                   {job.invoice_id && (
@@ -303,6 +314,25 @@ export function JobsListPage() {
                     <p className="text-xs text-gray-600 uppercase">Intake Date</p>
                     <p className="font-semibold whitespace-nowrap">{formatDate(job.intake_date)}</p>
                   </div>
+                  <PermissionGate resource="documents" action="upload">
+                    <div className="flex-none p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-inner">
+                      <button
+                        type="button"
+                        title="Import Photos/Docs to OneDrive"
+                        disabled={importingJobId === job.id}
+                        onClick={(e) => handleImportClick(job, e)}
+                        className="p-1.5 rounded text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-600 hover:text-primary hover:shadow-sm transition disabled:opacity-50"
+                      >
+                        {importingJobId === job.id ? (
+                          <span className="block w-4 h-4 text-[9px] font-bold leading-4 text-center">{importProgress}</span>
+                        ) : (
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                  </PermissionGate>
                   <PermissionGate resource="jobs" action="print" recordOwnerId={job.created_by}>
                     <div className="flex-none p-0.5 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-inner">
                       <button

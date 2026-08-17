@@ -1,0 +1,99 @@
+{
+  "1": {
+    "new_delivery_note_id": 1,
+    "customer_id": 168,
+    "job_ids": [
+      633,
+      632,
+      631,
+      570
+    ]
+  },
+  "2": {
+    "new_delivery_note_id": 2,
+    "customer_id": 190,
+    "job_ids": [
+      699,
+      698
+    ]
+  },
+  "3": {
+    "new_delivery_note_id": 3,
+    "customer_id": 168,
+    "job_ids": [
+      673
+    ]
+  },
+  "4": {
+    "new_delivery_note_id": 4,
+    "customer_id": 192,
+    "job_ids": [
+      719,
+      712
+    ]
+  },
+  "5": {
+    "new_delivery_note_id": 5,
+    "customer_id": 192,
+    "job_ids": [
+      720,
+      719,
+      712
+    ]
+  },
+  "6": {
+    "new_delivery_note_id": 6,
+    "customer_id": 168,
+    "job_ids": [
+      672,
+      671
+    ]
+  },
+  "7": {
+    "new_delivery_note_id": 7,
+    "customer_id": 192,
+    "job_ids": [
+      725
+    ]
+  },
+  "8": {
+    "new_delivery_note_id": 8,
+    "customer_id": 190,
+    "job_ids": [
+      711
+    ]
+  },
+  "9": {
+    "new_delivery_note_id": 9,
+    "customer_id": 192,
+    "job_ids": [
+      743
+    ]
+  },
+  "10": {
+    "new_delivery_note_id": 10,
+    "customer_id": 192,
+    "job_ids": [
+      743,
+      728,
+      724
+    ]
+  },
+  "11": {
+    "new_delivery_note_id": 11,
+    "customer_id": 172,
+    "job_ids": [
+      773,
+      772
+    ]
+  },
+  "12": {
+    "new_delivery_note_id": 12,
+    "customer_id": 4,
+    "job_ids": [
+      754,
+      753,
+      752
+    ]
+  }
+}

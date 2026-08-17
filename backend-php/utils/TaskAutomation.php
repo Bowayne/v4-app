@@ -13,7 +13,7 @@ class TaskAutomation {
     // Same "no longer active work" status set JobsController::list() already hides by
     // default -- once a job lands here the repair itself is done, so its worklist item
     // should auto-complete too. Staff can still manually reopen or re-complete either way.
-    const FINISHED_STATUSES = ['ready_for_collection', 'returned', 'completed', 'invoiced', 'paid', 'void'];
+    const FINISHED_STATUSES = ['ready_for_collection', 'unclaimed', 'returned', 'completed', 'invoiced', 'paid', 'void', 'cancelled_please_return', 'cancelled_shop'];
 
     public static function ensureJobApprovedTask($pdo, $jobId) {
         if (!$jobId) return;

@@ -1,0 +1,40 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Some Apache/CGI/PHP-FPM setups strip the Authorization header before it
+    # reaches PHP. Explicitly forward it so getallheaders()/$_SERVER see it.
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+    # Remove trailing slashes
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.+)/$ /$1 [L,R=301]
+
+    # Route all requests through index.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php?/$1 [QSA,L]
+</IfModule>
+
+<IfModule mod_cgi.c>
+    CGIPassAuth On
+</IfModule>
+<IfModule mod_fcgid.c>
+    CGIPassAuth On
+</IfModule>
+
+# One-off migration/debug/fix scripts and cron entry points live in this same
+# directory for convenience (CLI/cron invocation), but they are physical files,
+# so the rewrite rule above skips them and Apache would otherwise serve them
+# directly over HTTP with no auth at all. Block direct HTTP access to every
+# PHP file except the router itself; CLI/cron execution is unaffected since it
+# never goes through Apache.
+<FilesMatch "^(?!index\.php$).+\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

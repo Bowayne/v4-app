@@ -108,7 +108,8 @@ class QuotesController {
     // never the owner substitution (staff need to know which branch this quote is actually for).
     private function joinedSelect() {
         return "SELECT q.*, c.name as customer_name, c.phone as customer_phone,
-                        d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number
+                        d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
+                        j.customer_complaint as job_customer_complaint, j.shop_recommendation as job_shop_recommendation
                  FROM quotes q
                  LEFT JOIN customers c ON q.customer_id = c.id
                  LEFT JOIN jobs j ON q.job_id = j.id
@@ -532,8 +533,11 @@ class QuotesController {
         }
         TaskAutomation::markJobInvoiced($this->pdo, $quote['job_id'], $this->audit);
 
-        // Mark quote as converted
-        $this->db->update($quoteId, ['status' => 'converted', 'converted_to_invoice_id' => $invoiceId]);
+        // Mark quote as converted. is_draft forced to 0 here too (not just relied on from
+        // an earlier transition) -- a stale is_draft=1 surviving into 'converted' would make
+        // the next Edit Quote save silently revert status back to 'draft' (see update()'s
+        // is_draft branch above), which happened for at least one already-converted quote.
+        $this->db->update($quoteId, ['status' => 'converted', 'converted_to_invoice_id' => $invoiceId, 'is_draft' => 0]);
         $this->audit->logStatusChange('Quote', $quoteId, 'approved', 'converted');
 
         $invoice = (new InvoicesController($this->pdo))->getInvoiceById($invoiceId);
@@ -585,7 +589,10 @@ class QuotesController {
         }
 
         $staffName = $this->currentStaffName();
-        $this->db->update($id, ['status' => 'approved', 'decided_at' => date('Y-m-d H:i:s'), 'decided_by' => $staffName]);
+        // is_draft forced to 0 here (same reasoning as the convert-to-invoice update below) --
+        // an approval must not leave a stale is_draft=1 behind for a later Edit Quote save to
+        // silently bounce the status back to 'draft'.
+        $this->db->update($id, ['status' => 'approved', 'decided_at' => date('Y-m-d H:i:s'), 'decided_by' => $staffName, 'is_draft' => 0]);
         $this->audit->logStatusChange('Quote', $id, $quote['status'], 'approved');
 
         // Goes straight to 'in-progress', not the older intermediate 'approved_admin' --
@@ -622,13 +629,20 @@ class QuotesController {
 
         // A decline needs to move the job off "please re-approve" too -- otherwise the client
         // portal's re-approval popup (which fires on that exact status) would never stop
-        // appearing even though they already said no. Back to 'diagnosis' for staff to reassess.
+        // appearing even though they already said no. That's a narrower case than a full
+        // decline (client saying no to one newly-found extra item on an already-approved,
+        // in-progress job), so it goes back to 'diagnosis'. Any other decline -- staff
+        // recording that the client said no to the job itself, e.g. over the phone -- moves
+        // the job to "Cancelled -- Please Return" (2026-08-13), same as a portal decline.
         if (!empty($quote['job_id'])) {
             $jobStmt = $this->pdo->prepare("SELECT status FROM jobs WHERE id = ? AND deleted_at IS NULL");
             $jobStmt->execute([$quote['job_id']]);
             $job = $jobStmt->fetch(PDO::FETCH_ASSOC);
             if ($job && $job['status'] === 're_quote_pending') {
                 $this->syncJobStatus((int)$quote['job_id'], 'diagnosis');
+            } elseif ($job) {
+                $this->syncJobStatus((int)$quote['job_id'], 'cancelled_please_return');
+                TaskAutomation::completeJobTasks($this->pdo, (int)$quote['job_id']);
             }
         }
 
@@ -921,7 +935,7 @@ HTML;
     // Only updates if the job is still in a quote-driven status -- never overrides a technician
     // who has already moved it forward to a bench/repair status.
     private function syncJobStatus(int $jobId, string $newStatus) {
-        $nonOverridableStatuses = ['preparing_checklist', 'ready_for_collection', 'returned', 'completed', 'invoiced', 'paid', 'void'];
+        $nonOverridableStatuses = ['preparing_checklist', 'ready_for_collection', 'unclaimed', 'returned', 'completed', 'invoiced', 'paid', 'void', 'cancelled_please_return', 'cancelled_shop'];
         $stmt = $this->pdo->prepare("SELECT status FROM jobs WHERE id = ? AND deleted_at IS NULL");
         $stmt->execute([$jobId]);
         $job = $stmt->fetch(PDO::FETCH_ASSOC);

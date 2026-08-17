@@ -37,7 +37,8 @@ export function useForm<T extends z.ZodSchema>(
         });
         setErrors(newErrors);
       } else {
-        setSubmitError((error as Error).message || 'An error occurred');
+        const err = error as any;
+        setSubmitError(err?.response?.data?.message || err?.message || 'An error occurred');
       }
     } finally {
       setIsSubmitting(false);

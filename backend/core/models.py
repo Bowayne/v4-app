@@ -210,8 +210,8 @@ class Job(SyncedModel):
 
     notes = models.TextField(null=True, blank=True)
 
-    linked_quote = models.OneToOneField('Quote', on_delete=models.SET_NULL, null=True, blank=True, related_name='job')
-    linked_invoice = models.OneToOneField('Invoice', on_delete=models.SET_NULL, null=True, blank=True, related_name='job')
+    linked_quote = models.OneToOneField('Quote', on_delete=models.SET_NULL, null=True, blank=True, related_name='linked_job')
+    linked_invoice = models.OneToOneField('Invoice', on_delete=models.SET_NULL, null=True, blank=True, related_name='linked_job')
 
     class Meta:
         ordering = ['-intake_date']

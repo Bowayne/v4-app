@@ -62,6 +62,13 @@ export function daysSince(value: string | null | undefined): number | null {
   return Math.round((todayDay.getTime() - startDay.getTime()) / 86400000);
 }
 
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '-';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '-';
+  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '-';
   const d = new Date(value);
@@ -82,25 +89,69 @@ export const JOB_STATUS_LABELS: Record<string, string> = {
   waiting_for_parts: 'Waiting for Parts',
   preparing_checklist: 'Preparing Full Checklist',
   ready_for_collection: 'Ready for Collection/Delivery',
+  unclaimed: 'Unclaimed',
   returned: 'Returned',
   completed: 'Completed',
   invoiced: 'Invoiced',
   paid: 'Paid',
   void: 'Cancelled',
+  cancelled_please_return: 'Cancelled — Please Return',
+  cancelled_shop: 'Cancelled — Shop',
 };
 
 // Jobs in these statuses are done, from the customer's point of view -- shown in "History"
-// on the portal dashboard rather than "Current".
+// on the portal dashboard rather than "Current". Unclaimed and both cancelled statuses are
+// deliberately excluded even though the repair work itself is done -- the customer still needs
+// to come collect (or has been told to), so it stays in "Current" as an action item, not history.
 export const JOB_STATUS_ARCHIVED = ['returned', 'completed', 'paid', 'void'];
 
 // Every status a job can be manually set to via the status dropdown (jobs list + job detail).
 export const JOB_STATUS_OPTIONS = [
   'pending_collection', 'intake', 'pending_approval', 'approved_admin', 'diagnosis', 'in-progress', 're_quote_pending',
-  'waiting_for_parts', 'preparing_checklist', 'ready_for_collection', 'returned', 'completed', 'invoiced', 'paid', 'void',
+  'waiting_for_parts', 'preparing_checklist', 'ready_for_collection', 'unclaimed', 'returned', 'completed', 'invoiced', 'paid', 'void',
+  'cancelled_please_return', 'cancelled_shop',
 ];
 
 export function jobStatusLabel(status: string): string {
   return JOB_STATUS_LABELS[status] || status.replace(/_/g, ' ');
+}
+
+// job.result -- the repair attempt's outcome, entirely independent of job.status (the
+// workflow/progress stage). Shown as "Repair Result" in the UI to keep it visually distinct
+// from Status.
+export const JOB_RESULT_LABELS: Record<string, string> = {
+  fix: 'Fixed',
+  'no-fix': 'No-Fix',
+  partial: 'Partial Fix',
+  netr: 'Not Economically Repairable',
+};
+
+export function jobResultLabel(result: string): string {
+  return JOB_RESULT_LABELS[result] || result;
+}
+
+// Text color for a Repair Result value -- shared so Jobs/Job Details/Invoices all color-code
+// the same result the same way.
+export function jobResultTextColor(result: string | null | undefined): string {
+  switch (result) {
+    case 'fix': return 'text-green-700';
+    case 'no-fix': return 'text-red-700';
+    case 'partial': return 'text-amber-700';
+    case 'netr': return 'text-purple-700';
+    default: return 'text-gray-500';
+  }
+}
+
+// Badge (background + text) color for a Repair Result value -- used by list rows that show
+// the result as a pill rather than a plain colored label.
+export function jobResultBadgeClass(result: string | null | undefined): string {
+  switch (result) {
+    case 'fix': return 'bg-green-100 text-green-800';
+    case 'no-fix': return 'bg-red-100 text-red-800';
+    case 'partial': return 'bg-amber-100 text-amber-800';
+    case 'netr': return 'bg-purple-100 text-purple-800';
+    default: return 'bg-gray-100 text-gray-600';
+  }
 }
 
 // Word-level, bidirectional-prefix match against a status label -- mirrors
@@ -116,14 +167,40 @@ export function statusLabelMatches(label: string, search: string): boolean {
   return searchWords.every((sw) => labelWords.some((lw) => lw.startsWith(sw) || sw.startsWith(lw)));
 }
 
-// Shared between TaskSidebar and TasksListPage -- badges a job-linked worklist item with why
-// it's there, for the statuses TaskAutomation actually puts jobs on the worklist for.
-export const TASK_JOB_STATUS_BADGES: Record<string, { label: string; className: string }> = {
-  diagnosis: { label: 'Being Diagnosed', className: 'bg-blue-100 text-blue-800' },
-  approved_admin: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800' },
-  'in-progress': { label: 'Being Repaired', className: 'bg-orange-100 text-orange-800' },
-  re_quote_pending: { label: 'Re-Approval Needed', className: 'bg-red-100 text-red-800' },
+// Shared color set for every job status -- single source of truth so a task's job-status badge
+// (below) and the Jobs list's own status pills never drift out of sync.
+export const JOB_STATUS_COLORS: Record<string, string> = {
+  pending_collection: 'bg-indigo-100 text-indigo-800',
+  intake: 'bg-yellow-100 text-yellow-800',
+  pending_approval: 'bg-amber-100 text-amber-800',
+  approved_admin: 'bg-emerald-100 text-emerald-800',
+  diagnosis: 'bg-blue-100 text-blue-800',
+  'in-progress': 'bg-orange-100 text-orange-800',
+  re_quote_pending: 'bg-red-100 text-red-800',
+  waiting_for_parts: 'bg-yellow-200 text-yellow-900',
+  preparing_checklist: 'bg-pink-100 text-pink-800',
+  ready_for_collection: 'bg-teal-100 text-teal-800',
+  unclaimed: 'bg-amber-100 text-amber-800',
+  returned: 'bg-cyan-100 text-cyan-800',
+  completed: 'bg-green-100 text-green-800',
+  invoiced: 'bg-purple-100 text-purple-800',
+  paid: 'bg-green-100 text-green-800',
+  void: 'bg-red-100 text-red-800',
+  cancelled_please_return: 'bg-red-100 text-red-800',
+  cancelled_shop: 'bg-gray-300 text-gray-800',
 };
+
+export function jobStatusBadgeClass(status: string): string {
+  return JOB_STATUS_COLORS[status] || 'bg-gray-100 text-gray-800';
+}
+
+// Shared between TaskSidebar and TasksListPage -- badges a job-linked worklist item with its
+// job's current status. Covers every status (not just the handful TaskAutomation creates tasks
+// for), so a task whose job has since moved to some other status while the task stayed open
+// (e.g. diagnosis -> waiting_for_parts) still shows something instead of no badge at all.
+export function taskJobStatusBadge(status: string): { label: string; className: string } {
+  return { label: jobStatusLabel(status), className: jobStatusBadgeClass(status) };
+}
 
 // "Sent" only ever meant "we emailed it" -- what actually matters to staff and customers is
 // whether it's been paid, so it displays as "Unpaid" everywhere instead. Underlying DB value

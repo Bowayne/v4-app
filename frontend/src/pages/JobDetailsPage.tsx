@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { Layout } from '../components/Layout';
 import { TextField, SelectField, TextareaField, Button, Modal } from '../components/FormFields';
-import { DocumentActions } from '../components/DocumentActions';
+import { DocumentActions, DocumentOption } from '../components/DocumentActions';
 import { OwnerInfoToggle } from '../components/OwnerInfoToggle';
 import { ExtrasEditor, ExtraItem, DEVICE_TYPE_OPTIONS } from '../components/ExtrasEditor';
 import { PermissionGate } from '../components/PermissionGate';
@@ -12,7 +12,7 @@ import { hasInternalNotesAccess } from '../lib/permissions';
 import { useForm } from '../hooks/useForm';
 import { useQuery } from '../hooks/useQuery';
 import { apiClient } from '../lib/api';
-import { formatCurrency, formatDate, jobStatusLabel, toTitleCase, JOB_STATUS_OPTIONS, formatPdfFilename } from '../lib/format';
+import { formatCurrency, formatDate, formatDateTime, jobStatusLabel, toTitleCase, JOB_STATUS_OPTIONS, JOB_RESULT_LABELS, jobResultTextColor, formatPdfFilename } from '../lib/format';
 
 const repairSchema = z.object({
   fault_description: z.string().min(1, 'Fault description is required'),
@@ -28,6 +28,7 @@ export function JobDetailsPage() {
   const { permissions, user } = useAuth();
   const canSeeInternalNotes = hasInternalNotesAccess(permissions);
   const [statusError, setStatusError] = useState('');
+  const [quoteEmailStatus, setQuoteEmailStatus] = useState('');
   const { data: appSettings } = useQuery<any>(() => apiClient.getSettings());
   const canRequestReapproval = user?.role === 'administrator' || appSettings?.technicians_can_request_reapproval === '1';
   const statusOptions = JOB_STATUS_OPTIONS.filter((s) => s !== 're_quote_pending' || canRequestReapproval);
@@ -41,8 +42,14 @@ export function JobDetailsPage() {
   const [internalNoteText, setInternalNoteText] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
   const [sendingNote, setSendingNote] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+  const [editText, setEditText] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [searchParams] = useSearchParams();
+  const highlightedMessageId = searchParams.get('msg');
+  const messageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
-  const { data: job, isLoading: jobLoading, refetch: refetchJob } = useQuery<any>(() => apiClient.getJob(jobId!), [jobId]);
+  const { data: job, isLoading: jobLoading, error: jobError, refetch: refetchJob } = useQuery<any>(() => apiClient.getJob(jobId!), [jobId]);
 
   const handleStatusChange = async (newStatus: string) => {
     setStatusError('');
@@ -214,9 +221,46 @@ export function JobDetailsPage() {
 
   const handleDeleteMessage = async (messageId: number) => {
     if (!window.confirm('Delete this message?')) return;
-    await apiClient.deleteJobMessage(jobId!, messageId);
-    refetchMessages();
+    try {
+      await apiClient.deleteJobMessage(jobId!, messageId);
+      refetchMessages();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to delete message');
+    }
   };
+
+  const handleStartEdit = (m: any) => {
+    setEditingMessageId(m.id);
+    setEditText(m.message);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMessageId(null);
+    setEditText('');
+  };
+
+  const handleSaveEdit = async (messageId: number) => {
+    if (!editText.trim()) return;
+    setSavingEdit(true);
+    try {
+      await apiClient.updateJobMessage(jobId!, messageId, editText.trim());
+      setEditingMessageId(null);
+      setEditText('');
+      refetchMessages();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to update message');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Jumps straight to the message a "New Messages" popup/notification linked to (?msg=<id>),
+  // rather than making the reader scroll through the whole thread to find it.
+  useEffect(() => {
+    if (!highlightedMessageId || !messages) return;
+    const el = messageRefs.current[Number(highlightedMessageId)];
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [highlightedMessageId, messages]);
 
   const { data: repairs, isLoading: repairsLoading, refetch: refetchRepairs } = useQuery<any[]>(
     () => apiClient.getJobRepairs(jobId!),
@@ -328,6 +372,56 @@ export function JobDetailsPage() {
   };
 
   if (!job && jobLoading) return <Layout><div>Loading...</div></Layout>;
+  if (!job) {
+    return (
+      <Layout>
+        <div className="p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+          {jobError || 'Job not found.'}
+        </div>
+      </Layout>
+    );
+  }
+
+  // Quick Print offers whichever documents actually exist for this job -- Job Card is
+  // always available, Quote/Invoice only once one's been created (see linkedQuote/
+  // linkedInvoice above). One shared control instead of a separate icon row per document.
+  const token = localStorage.getItem('auth_token') || '';
+  const quickPrintDocs: DocumentOption[] = [
+    {
+      key: 'job_card',
+      label: 'Job Card',
+      fetchPdf: () => apiClient.getJobCardPdf(jobId!),
+      pdfUrl: `/api/v4/jobs/${jobId}/pdf?token=${token}`,
+      filename: formatPdfFilename(job?.customer_name, job?.job_number || 'JobCard'),
+    },
+  ];
+  if (linkedQuote) {
+    quickPrintDocs.push({
+      key: 'quote',
+      label: `Quote${linkedQuote.status === 'draft' ? ' (Draft)' : ''}`,
+      fetchPdf: () => apiClient.getQuotePdf(linkedQuote.id),
+      pdfUrl: `/api/v4/quotes/${linkedQuote.id}/pdf?token=${token}`,
+      filename: formatPdfFilename(job?.customer_name, linkedQuote.quote_number),
+      // Matches QuotesListPage's own "Email Quote" gating -- once converted, the quote
+      // is emailed as its resulting invoice instead, not as a quote anymore.
+      onEmail: linkedQuote.status === 'converted' ? undefined : () => {
+        setQuoteEmailStatus('Sending...');
+        apiClient.sendQuoteEmail(linkedQuote.id)
+          .then((res) => setQuoteEmailStatus(`Emailed to ${res.data.data.sent_to}`))
+          .catch((err) => setQuoteEmailStatus(err?.response?.data?.message || 'Failed to email quote'));
+      },
+    });
+  }
+  if (linkedInvoice) {
+    quickPrintDocs.push({
+      key: 'invoice',
+      label: 'Invoice',
+      fetchPdf: () => apiClient.getInvoicePdf(linkedInvoice.id),
+      pdfUrl: `/api/v4/invoices/${linkedInvoice.id}/pdf?token=${token}`,
+      filename: formatPdfFilename(job?.customer_name, linkedInvoice.invoice_number),
+      onEmail: () => navigate(`/invoices/${linkedInvoice.id}/send`),
+    });
+  }
 
   return (
     <Layout>
@@ -336,11 +430,7 @@ export function JobDetailsPage() {
           <h1 className="text-2xl sm:text-3xl font-bold">Job Details</h1>
           <div className="flex flex-wrap items-center gap-2">
             <PermissionGate resource="jobs" action="pdf" recordOwnerId={job?.created_by}>
-              <DocumentActions
-                fetchPdf={() => apiClient.getJobCardPdf(jobId!)}
-                pdfUrl={`/api/v4/jobs/${jobId}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-                filename={formatPdfFilename(job?.customer_name, job?.job_number || 'JobCard')}
-              />
+              <DocumentActions documents={quickPrintDocs} />
             </PermissionGate>
             <Button type="button" variant="primary" onClick={handleSaveDetails} disabled={savingDetails}>
               {savingDetails ? 'Saving...' : 'Save'}
@@ -350,6 +440,7 @@ export function JobDetailsPage() {
             </Button>
           </div>
         </div>
+        {quoteEmailStatus && <p className="text-xs text-gray-500 -mt-4 mb-4">{quoteEmailStatus}</p>}
 
         {/* Job Summary */}
         <div className="bg-white p-6 rounded-lg shadow mb-6">
@@ -400,18 +491,23 @@ export function JobDetailsPage() {
                 ))}
               </select>
               {statusError && <p className="text-xs text-red-600 mt-1">{statusError}</p>}
+              {job?.approved_by && (
+                <p className={`text-[10px] mt-1 ${job.decision_status === 'declined' ? 'text-red-600' : 'text-gray-500'}`}>
+                  {job.decision_status === 'declined' ? 'Declined' : 'Approved'} by {job.approved_by} on {formatDateTime(job.approved_at)}
+                  {job.decision_status === 'declined' && job.decision_declined_reason ? ` — ${job.decision_declined_reason}` : ''}
+                </p>
+              )}
               <div className="mt-2">
-                <p className="text-sm text-gray-600">Repair Status</p>
+                <p className="text-sm text-gray-600">Repair Result</p>
                 <select
                   value={job?.result || ''}
                   onChange={(e) => handleResultChange(e.target.value)}
-                  className={`text-sm font-semibold border border-gray-300 rounded-md px-2 py-1 cursor-pointer ${
-                    job?.result === 'fix' ? 'text-green-700' : job?.result === 'no-fix' ? 'text-red-700' : 'text-gray-500'
-                  }`}
+                  className={`text-sm font-semibold border border-gray-300 rounded-md px-2 py-1 cursor-pointer ${jobResultTextColor(job?.result)}`}
                 >
                   <option value="">-- Not Set --</option>
-                  <option value="fix">Fix</option>
-                  <option value="no-fix">No-Fix</option>
+                  {Object.keys(JOB_RESULT_LABELS).map((r) => (
+                    <option key={r} value={r}>{JOB_RESULT_LABELS[r]}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -674,25 +770,67 @@ export function JobDetailsPage() {
                     <p className="text-sm text-red-900 whitespace-pre-wrap">{m.message}</p>
                   </div>
                 ) : (
-                  <div key={m.id} className={`flex ${m.sender_type === 'staff' ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    key={m.id}
+                    ref={(el) => { messageRefs.current[m.id] = el; }}
+                    className={`flex ${m.sender_type === 'staff' ? 'justify-end' : 'justify-start'}`}
+                  >
                     <div className={`max-w-[75%] ${m.sender_type === 'staff' ? 'items-end' : 'items-start'} flex flex-col`}>
-                      <div
-                        className={`px-3 py-2 rounded-lg ${
-                          m.sender_type === 'staff' ? 'bg-primary text-white rounded-br-none' : 'bg-gray-100 text-gray-800 rounded-bl-none'
-                        }`}
-                      >
-                        <p className="text-sm whitespace-pre-wrap">{m.message}</p>
-                      </div>
-                      <div className="flex items-center gap-2 mt-0.5 px-1">
-                        <span className="text-[11px] text-gray-500">{m.sender_name} &middot; {formatDate(m.created_at)}</span>
-                        {m.sender_type === 'staff' && permissions.messaging.mode === 'full' && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMessage(m.id)}
-                            className="text-[11px] text-red-600 hover:underline"
-                          >
-                            Delete
-                          </button>
+                      {editingMessageId === m.id ? (
+                        <div className="w-full">
+                          <textarea
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value)}
+                            rows={2}
+                            disabled={savingEdit}
+                            className="w-full border border-primary rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                          />
+                          <div className="flex justify-end gap-2 mt-1">
+                            <button type="button" onClick={handleCancelEdit} className="text-[11px] text-gray-500 hover:underline">
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(m.id)}
+                              disabled={savingEdit || !editText.trim()}
+                              className="text-[11px] text-primary font-semibold hover:underline disabled:opacity-50"
+                            >
+                              {savingEdit ? 'Saving...' : 'Save'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`px-3 py-2 rounded-lg transition-shadow ${
+                            m.sender_type === 'staff' ? 'bg-primary text-white rounded-br-none' : 'bg-success text-white rounded-bl-none'
+                          } ${String(m.id) === highlightedMessageId ? 'ring-4 ring-yellow-300' : ''}`}
+                        >
+                          <p className="text-sm whitespace-pre-wrap">{m.message}</p>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5 mt-0.5 px-1">
+                        <span className="text-[11px] text-gray-500">
+                          {m.sender_name} &middot; {formatDate(m.created_at)}
+                          {m.edited_at && <span className="italic"> &middot; edited</span>}
+                        </span>
+                        {m.sender_type === 'staff' && <ReadTicks read={!!m.read_by_customer} />}
+                        {m.sender_type === 'staff' && permissions.messaging.mode === 'full' && !m.read_by_customer && editingMessageId !== m.id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(m)}
+                              className="text-[11px] text-primary hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMessage(m.id)}
+                              className="text-[11px] text-red-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -908,5 +1046,16 @@ export function JobDetailsPage() {
         </form>
       </Modal>
     </Layout>
+  );
+}
+
+// WhatsApp-style receipt: one gray check while unread, two blue checks once the customer has
+// opened the thread (read_by_customer) -- shown only on staff's own sent messages.
+function ReadTicks({ read }: { read: boolean }) {
+  return (
+    <svg width="16" height="11" viewBox="0 0 16 11" className={read ? 'text-primary' : 'text-gray-400'} aria-label={read ? 'Read' : 'Sent'}>
+      <path d="M1 5.5L4 8.5L9.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      {read && <path d="M5.5 5.5L8.5 8.5L15 1" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
   );
 }

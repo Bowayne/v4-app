@@ -1,15 +1,34 @@
-import { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, FocusEvent } from 'react';
+import { toTitleCase } from '../lib/format';
 
 interface FormFieldProps {
   label: string;
   error?: string;
+  // Auto-corrects to Title Case on blur (which also covers "press Save", since clicking a
+  // Save button blurs the currently-focused field first) -- regardless of how the user typed
+  // it. Opt-in per field: never set on serial number or checklist-item fields (kept uppercase),
+  // or on email, phone, price, username, password, PIN, or reference-number fields, which must
+  // stay exactly as typed.
+  titleCase?: boolean;
 }
 
 export function TextField({
   label,
   error,
+  titleCase,
+  onBlur,
   ...props
 }: FormFieldProps & InputHTMLAttributes<HTMLInputElement>) {
+  const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+    if (titleCase && props.onChange) {
+      const corrected = toTitleCase(e.target.value);
+      if (corrected !== e.target.value) {
+        props.onChange({ ...e, target: { ...e.target, value: corrected } } as any);
+      }
+    }
+    onBlur?.(e);
+  };
+
   return (
     <div className="mb-4">
       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -17,6 +36,12 @@ export function TextField({
       </label>
       <input
         {...props}
+        onBlur={handleBlur}
+        // Chrome silently increments/decrements type="number" inputs by `step` on mouse-wheel
+        // scroll while focused/hovered -- a common source of "I typed 250 but it shows 249.98"
+        // bugs when the user scrolls the page with their cursor over the field. Blur on wheel
+        // to opt out of that behavior; page scroll still works normally once unfocused.
+        onWheel={props.type === 'number' ? (e) => e.currentTarget.blur() : undefined}
         className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 ${
           error
             ? 'border-red-300 focus:ring-red-500'
@@ -57,8 +82,20 @@ export function SelectField({
 export function TextareaField({
   label,
   error,
+  titleCase,
+  onBlur,
   ...props
 }: FormFieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const handleBlur = (e: FocusEvent<HTMLTextAreaElement>) => {
+    if (titleCase && props.onChange) {
+      const corrected = toTitleCase(e.target.value);
+      if (corrected !== e.target.value) {
+        props.onChange({ ...e, target: { ...e.target, value: corrected } } as any);
+      }
+    }
+    onBlur?.(e);
+  };
+
   return (
     <div className="mb-4">
       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -66,6 +103,7 @@ export function TextareaField({
       </label>
       <textarea
         {...props}
+        onBlur={handleBlur}
         className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 ${
           error
             ? 'border-red-300 focus:ring-red-500'
