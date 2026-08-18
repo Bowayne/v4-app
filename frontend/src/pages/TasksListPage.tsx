@@ -46,7 +46,11 @@ export function TasksListPage() {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState('');
-  const [sortMode, setSortMode] = useState(() => localStorage.getItem(SORT_KEY) || 'manual');
+  // Non-admin staff default to oldest-first (their queue is worked in arrival order); admins
+  // keep the manual drag-order default since they're triaging the whole team's queue, not
+  // just working through their own. Either role's explicit choice is remembered per-browser
+  // via localStorage and overrides this default on return visits.
+  const [sortMode, setSortMode] = useState(() => localStorage.getItem(SORT_KEY) || (canManageAll ? 'manual' : 'oldest'));
 
   const changeSort = (mode: string) => {
     setSortMode(mode);
