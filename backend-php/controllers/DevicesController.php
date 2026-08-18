@@ -58,6 +58,14 @@ class DevicesController {
         echo Response::success($device);
     }
 
+    // Placeholder text staff type in place of a real serial (device has none, or it's worn
+    // off/unreadable) -- never usable as a matching key, or every device anyone ever entered
+    // "N/A" for would collapse onto one shared device record. serial_number has a DB-level
+    // UNIQUE constraint, so historically these all landed on whichever row happened to be
+    // first (see 2026-08-18 audit: one such row ended up attached to 10 unrelated jobs across
+    // two different customers).
+    const JUNK_SERIALS = ['N/A', 'NA', 'UNKNOWN', 'NONE', 'NOT VISABLE', 'NOT VISIBLE', 'NOT AVAILABLE', '-', 'TBD'];
+
     private function create() {
         $data = json_decode(file_get_contents('php://input'), true);
         if (!isset($data['customer_id'])) {
@@ -65,12 +73,29 @@ class DevicesController {
             return;
         }
 
+        // A repeat visit for the same physical device (same serial) reuses its existing device
+        // record instead of creating a new one, so its full repair history stays under one
+        // device_id rather than fragmenting across jobs (found 2026-08-18: the same laptop's
+        // serial showed up on two separate device rows because create() always inserted a new
+        // one, never matched an existing serial first). Placeholder/junk serials are excluded --
+        // matching on those would just recreate the old shared-junk-serial problem instead.
+        $serial = isset($data['serial_number']) ? trim(strtoupper($data['serial_number'])) : '';
+        if ($serial !== '' && !in_array($serial, self::JUNK_SERIALS, true)) {
+            $existingStmt = $this->pdo->prepare("SELECT * FROM devices WHERE serial_number = ? AND deleted_at IS NULL LIMIT 1");
+            $existingStmt->execute([$serial]);
+            $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+            if ($existing) {
+                echo Response::success($existing, 'Matched existing device by serial number');
+                return;
+            }
+        }
+
         $deviceId = $this->db->create([
             'customer_id' => $data['customer_id'],
             'type' => $this->titleCase($data['type'] ?? null),
             'brand' => isset($data['brand']) ? strtoupper($data['brand']) : null,
             'model' => isset($data['model']) ? strtoupper($data['model']) : null,
-            'serial_number' => isset($data['serial_number']) ? strtoupper($data['serial_number']) : null,
+            'serial_number' => $serial !== '' ? $serial : null,
             'color' => $data['color'] ?? null,
             'warranty_expiry_date' => $data['warranty_expiry_date'] ?? null,
             'as_is_value' => $data['as_is_value'] ?? null,
