@@ -22,7 +22,7 @@ export function CustomerPicker({ value, onChange, disabled, error }: CustomerPic
   const [createError, setCreateError] = useState('');
 
   const { data: customers, isLoading, refetch } = useQuery<any[]>(() =>
-    apiClient.getCustomers({ per_page: 200 })
+    apiClient.getCustomers({ per_page: 1000 })
   );
 
   const handleCreate = async () => {
