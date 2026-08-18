@@ -55,7 +55,7 @@ export function PortalInvoicesPage() {
                   <DocumentActions
                     fetchPdf={() => apiClient.getPortalInvoicePdf(inv.id)}
                     pdfUrl={`/api/v4/portal/invoices/${inv.id}/pdf?token=${token}`}
-                    filename={formatPdfFilename(customerName, inv.invoice_number)}
+                    filename={formatPdfFilename(customerName, inv.invoice_number, inv.stock_code)}
                     showLabels
                     hideShare
                   />

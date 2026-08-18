@@ -354,7 +354,7 @@ export function InvoicesListPage() {
                     compact
                     fetchPdf={() => apiClient.getInvoicePdf(invoice.id)}
                     pdfUrl={`/api/v4/invoices/${invoice.id}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-                    filename={formatPdfFilename(invoice.customer_name, invoice.invoice_number)}
+                    filename={formatPdfFilename(invoice.customer_name, invoice.invoice_number, invoice.stock_code)}
                     onTrack={(action) =>
                       apiClient.trackInvoiceActivity(invoice.id, action === 'print' ? 'downloaded' : 'shared')
                     }

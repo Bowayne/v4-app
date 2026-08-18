@@ -160,6 +160,7 @@ class InvoicesController {
                    c.use_owner_info_on_documents as customer_use_owner_info_on_documents,
                    owner.name as owner_name,
                    d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
+                   j.stock_code,
                    j.customer_complaint as job_customer_complaint, j.shop_recommendation as job_shop_recommendation, j.result as job_result, j.negligence as job_negligence,
                    " . self::ACTIVITY_SUBQUERY . ",
                    " . self::APPROVAL_SUBQUERY . "

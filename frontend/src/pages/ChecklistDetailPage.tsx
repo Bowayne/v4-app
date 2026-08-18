@@ -125,7 +125,7 @@ export function ChecklistDetailPage() {
               <DocumentActions
                 fetchPdf={() => apiClient.getChecklistPdf(checklistId!)}
                 pdfUrl={`/api/v4/checklists/${checklistId}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-                filename={formatPdfFilename(checklist.customer_name, checklist.checklist_number)}
+                filename={formatPdfFilename(checklist.customer_name, checklist.checklist_number, checklist.stock_number)}
               />
             </PermissionGate>
             {!editing && (

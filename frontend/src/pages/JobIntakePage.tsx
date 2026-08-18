@@ -37,7 +37,7 @@ export function JobIntakePage() {
   const [extras, setExtras] = useState<ExtraItem[]>([]);
 
   const { data: customers, isLoading: customersLoading, refetch: refetchCustomers } = useQuery<any[]>(() =>
-    apiClient.getCustomers({ per_page: 200 })
+    apiClient.getCustomers({ per_page: 1000 })
   );
   // Loaded once for client-side duplicate-intake detection (same serial already has a job).
   const { data: allJobs } = useQuery<any[]>(() => apiClient.getJobs({ show_all: 1, per_page: 1000 }));
@@ -62,7 +62,7 @@ export function JobIntakePage() {
         job_number: data.job_number || null,
         stock_code: data.stock_code || null,
         device_id: device.id,
-        status: 'intake',
+        status: 'diagnosis',
         intake_notes: `Condition: ${data.intake_condition}`,
         customer_complaint: data.customer_complaint || null,
         extras,

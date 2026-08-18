@@ -211,7 +211,7 @@ class JobsController {
             'stock_code' => $data['stock_code'] ?? $jobNumber,
             'customer_id' => $data['customer_id'],
             'device_id' => $data['device_id'] ?? null,
-            'status' => $data['status'] ?? 'intake',
+            'status' => $data['status'] ?? 'diagnosis',
             'intake_date' => $data['intake_date'] ?? date('Y-m-d'),
             'intake_notes' => $data['intake_notes'] ?? null,
             'customer_complaint' => $data['customer_complaint'] ?? null,

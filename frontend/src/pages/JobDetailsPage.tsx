@@ -422,7 +422,7 @@ export function JobDetailsPage() {
       label: 'Job Card',
       fetchPdf: () => apiClient.getJobCardPdf(jobId!),
       pdfUrl: `/api/v4/jobs/${jobId}/pdf?token=${token}`,
-      filename: formatPdfFilename(job?.customer_name, job?.job_number || 'JobCard'),
+      filename: formatPdfFilename(job?.customer_name, job?.job_number || 'JobCard', job?.stock_code),
     },
   ];
   if (linkedQuote) {
@@ -431,7 +431,7 @@ export function JobDetailsPage() {
       label: `Quote${linkedQuote.status === 'draft' ? ' (Draft)' : ''}`,
       fetchPdf: () => apiClient.getQuotePdf(linkedQuote.id),
       pdfUrl: `/api/v4/quotes/${linkedQuote.id}/pdf?token=${token}`,
-      filename: formatPdfFilename(job?.customer_name, linkedQuote.quote_number),
+      filename: formatPdfFilename(job?.customer_name, linkedQuote.quote_number, job?.stock_code),
       // Matches QuotesListPage's own "Email Quote" gating -- once converted, the quote
       // is emailed as its resulting invoice instead, not as a quote anymore.
       onEmail: linkedQuote.status === 'converted' ? undefined : () => {
@@ -448,7 +448,7 @@ export function JobDetailsPage() {
       label: 'Invoice',
       fetchPdf: () => apiClient.getInvoicePdf(linkedInvoice.id),
       pdfUrl: `/api/v4/invoices/${linkedInvoice.id}/pdf?token=${token}`,
-      filename: formatPdfFilename(job?.customer_name, linkedInvoice.invoice_number),
+      filename: formatPdfFilename(job?.customer_name, linkedInvoice.invoice_number, job?.stock_code),
       onEmail: () => navigate(`/invoices/${linkedInvoice.id}/send`),
     });
   }

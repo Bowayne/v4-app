@@ -120,7 +120,7 @@ export function EditFaultReportPage() {
           <DocumentActions
             fetchPdf={() => apiClient.getFaultReportPdf(reportId!)}
             pdfUrl={`/api/v4/fault_reports/${reportId}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-            filename={formatPdfFilename(report.customer_name, report.report_number)}
+            filename={formatPdfFilename(report.customer_name, report.report_number, report.stock_code)}
           />
         </div>
         <p className="text-sm text-gray-600 -mt-1 mb-6">

@@ -394,7 +394,7 @@ export function QuotesListPage() {
                     compact
                     fetchPdf={() => apiClient.getQuotePdf(quote.id)}
                     pdfUrl={`/api/v4/quotes/${quote.id}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-                    filename={formatPdfFilename(quote.customer_name, quote.quote_number)}
+                    filename={formatPdfFilename(quote.customer_name, quote.quote_number, quote.stock_code)}
                   />
                 </div>
 

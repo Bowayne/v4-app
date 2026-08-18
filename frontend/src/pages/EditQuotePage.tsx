@@ -158,7 +158,7 @@ export function EditQuotePage() {
             <DocumentActions
               fetchPdf={() => apiClient.getQuotePdf(quoteId!)}
               pdfUrl={`/api/v4/quotes/${quoteId}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-              filename={formatPdfFilename(quote.customer_name, quote.quote_number)}
+              filename={formatPdfFilename(quote.customer_name, quote.quote_number, quote.stock_code)}
               onEmail={quote.status === 'converted' ? undefined : handleEmail}
             />
           </div>

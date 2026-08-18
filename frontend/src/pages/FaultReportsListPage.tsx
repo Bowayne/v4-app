@@ -145,7 +145,7 @@ export function FaultReportsListPage() {
                     compact
                     fetchPdf={() => apiClient.getFaultReportPdf(report.id)}
                     pdfUrl={`/api/v4/fault_reports/${report.id}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-                    filename={formatPdfFilename(report.customer_name, report.report_number)}
+                    filename={formatPdfFilename(report.customer_name, report.report_number, report.stock_code)}
                   />
                 </div>
               </div>

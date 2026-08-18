@@ -129,7 +129,7 @@ export function EditInvoicePage() {
             <DocumentActions
               fetchPdf={() => apiClient.getInvoicePdf(invoiceId!)}
               pdfUrl={`/api/v4/invoices/${invoiceId}/pdf?token=${localStorage.getItem('auth_token') || ''}`}
-              filename={formatPdfFilename(invoice.customer_name, invoice.invoice_number)}
+              filename={formatPdfFilename(invoice.customer_name, invoice.invoice_number, invoice.stock_code)}
               onTrack={(action) => apiClient.trackInvoiceActivity(invoiceId!, action === 'print' ? 'downloaded' : 'shared')}
               onEmail={() => navigate(`/invoices/${invoiceId}/send`)}
             />

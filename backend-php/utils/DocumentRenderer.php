@@ -808,11 +808,28 @@ HTML;
         return $pdf->output();
     }
 
+    // Shared filename convention for every generated PDF: Company_StockCode_Number.pdf
+    // (stock code segment omitted when the document has none, e.g. a general quote/invoice
+    // with no linked job). Each part is sanitized to underscore-joined alphanumerics so the
+    // result is safe as a filename on every OS/email client.
+    private static function sanitizeFilenamePart($value) {
+        return trim(preg_replace('/[^A-Za-z0-9]+/', '_', (string)$value), '_');
+    }
+
+    public static function buildPdfFilename($company, $stockCode, $number) {
+        $parts = [];
+        $company = self::sanitizeFilenamePart($company);
+        $parts[] = $company !== '' ? $company : 'Customer';
+        $stockCode = self::sanitizeFilenamePart($stockCode);
+        if ($stockCode !== '') $parts[] = $stockCode;
+        $number = self::sanitizeFilenamePart($number);
+        if ($number !== '') $parts[] = $number;
+        return implode('_', $parts) . '.pdf';
+    }
+
     public static function pdfFilename($doc, $docType) {
         $number = $docType === 'invoice' ? $doc['invoice_number'] : $doc['quote_number'];
-        $customer = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $doc['customer_name'] ?? 'Customer'));
-        if (empty($customer)) $customer = 'Customer';
-        return trim($customer . ' ' . $number) . '.pdf';
+        return self::buildPdfFilename($doc['customer_name'] ?? '', $doc['stock_code'] ?? '', $number);
     }
 
     // Delivery notes: one line per job, no pricing — just a record of what left the
@@ -947,9 +964,8 @@ HTML;
     }
 
     public static function deliveryNotePdfFilename($note) {
-        $customer = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $note['customer_name'] ?? 'Customer'));
-        if (empty($customer)) $customer = 'Customer';
-        return trim($customer . ' ' . $note['delivery_note_number']) . '.pdf';
+        // No single stock code -- a delivery note can cover several jobs at once.
+        return self::buildPdfFilename($note['customer_name'] ?? '', '', $note['delivery_note_number']);
     }
 
     // Customer statement: a running list of a customer's issued invoices (void/draft excluded
@@ -1188,16 +1204,25 @@ HTML;
                 . 'noted on the job record and standard warranty exclusions will apply to that item.',
         ];
 
+        // Long disclaimer bodies (five sections plus the signature block below) can easily run
+        // past the bottom of an A4 page -- SimplePdf has no auto-pagination, so without this
+        // check the tail of the text silently renders off-page and gets cut off when printed.
+        $bottomMargin = 780;
         foreach ($sections as $heading => $body) {
+            $lines = explode("\n", wordwrap($body, 95, "\n", true));
+            // Keep a heading from being stranded alone at the bottom with its body on the next page.
+            if ($y + 20 + 12 > $bottomMargin) { $pdf->newPage(); $y = 50; }
             $y = self::renderSectionLabelPdf($pdf, $y, $heading);
-            foreach (explode("\n", wordwrap($body, 95, "\n", true)) as $line) {
+            foreach ($lines as $line) {
+                if ($y + 12 > $bottomMargin) { $pdf->newPage(); $y = 50; }
                 $pdf->text(40, $y, $line, 9);
                 $y += 12;
             }
             $y += 8;
         }
 
-        // Signature block
+        // Signature block -- keep both signature lines together on the same page.
+        if ($y + 90 > $bottomMargin) { $pdf->newPage(); $y = 50; }
         $y += 10;
         $pdf->line(40, $y, 280, $y);
         $pdf->line(320, $y, 555, $y);
@@ -1219,14 +1244,12 @@ HTML;
     }
 
     public static function disclaimerPdfFilename($context = []) {
-        $name = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $context['customer_name'] ?? ''));
-        return ($name !== '' ? "$name " : '') . 'Disclaimer.pdf';
+        return self::buildPdfFilename($context['customer_name'] ?? '', $context['stock_code'] ?? '', 'Disclaimer');
     }
 
     public static function statementPdfFilename($customer) {
-        $name = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $customer['name'] ?? 'Customer'));
-        if (empty($name)) $name = 'Customer';
-        return trim($name . ' Statement') . '.pdf';
+        // Customer-level document, not tied to any single job/stock code.
+        return self::buildPdfFilename($customer['name'] ?? '', '', 'Statement');
     }
 
     const CAUSE_LABELS = [
@@ -1643,9 +1666,7 @@ HTML;
     }
 
     public static function faultReportPdfFilename($report) {
-        $customer = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $report['customer_name'] ?? 'Customer'));
-        if (empty($customer)) $customer = 'Customer';
-        return trim($customer . ' ' . $report['report_number']) . '.pdf';
+        return self::buildPdfFilename($report['customer_name'] ?? '', $report['stock_code'] ?? '', $report['report_number']);
     }
 
     // Job card: intake summary handed to staff/customer for a job -- device, status, intake
@@ -1749,9 +1770,7 @@ HTML;
     }
 
     public static function jobCardPdfFilename($job) {
-        $customer = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $job['customer_name'] ?? 'Customer'));
-        if (empty($customer)) $customer = 'Customer';
-        return trim($customer . ' ' . $job['job_number']) . '.pdf';
+        return self::buildPdfFilename($job['customer_name'] ?? '', $job['stock_code'] ?? '', $job['job_number']);
     }
 
     // Checklists: hardware diagnostic scans from BurnSpec/BurnMaxSpec. $checklist must
@@ -1986,9 +2005,7 @@ HTML;
     }
 
     public static function checklistPdfFilename($checklist) {
-        $ident = trim(preg_replace('/[^A-Za-z0-9 _-]/', '', $checklist['customer_name'] ?? 'Customer'));
-        if (empty($ident)) $ident = 'Customer';
-        return trim($ident . ' ' . $checklist['checklist_number']) . '.pdf';
+        return self::buildPdfFilename($checklist['customer_name'] ?? '', $checklist['stock_number'] ?? '', $checklist['checklist_number']);
     }
 }
 ?>

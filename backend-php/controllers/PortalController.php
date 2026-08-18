@@ -354,7 +354,7 @@ class PortalController {
     private function listQuotes() {
         $ph = $this->scopedPlaceholders();
         $stmt = $this->pdo->prepare("
-            SELECT q.*, j.job_number, d.brand as device_brand, d.model as device_model
+            SELECT q.*, j.job_number, j.stock_code, d.brand as device_brand, d.model as device_model
             FROM quotes q
             LEFT JOIN jobs j ON q.job_id = j.id
             LEFT JOIN devices d ON j.device_id = d.id
@@ -681,6 +681,7 @@ class PortalController {
                    CASE WHEN c.use_owner_info_on_documents = 1 AND owner.id IS NOT NULL THEN CONCAT(owner.name, ' (Branch: ', c.name, ')') ELSE c.name END as customer_name,
                    CASE WHEN c.use_owner_info_on_documents = 1 AND owner.id IS NOT NULL THEN owner.phone ELSE c.phone END as customer_phone,
                    d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
+                   j.stock_code,
                    j.customer_complaint as job_customer_complaint, j.shop_recommendation as job_shop_recommendation, j.result as job_result
             FROM quotes q LEFT JOIN customers c ON q.customer_id = c.id
             LEFT JOIN customers owner ON c.owner_customer_id = owner.id
@@ -699,7 +700,7 @@ class PortalController {
     private function listInvoices() {
         $ph = $this->scopedPlaceholders();
         $stmt = $this->pdo->prepare("
-            SELECT i.*, j.job_number
+            SELECT i.*, j.job_number, j.stock_code
             FROM invoices i
             LEFT JOIN jobs j ON i.job_id = j.id
             WHERE i.customer_id IN ($ph) AND i.deleted_at IS NULL
@@ -773,6 +774,7 @@ class PortalController {
                    CASE WHEN c.use_owner_info_on_documents = 1 AND owner.id IS NOT NULL THEN CONCAT(owner.name, ' (Branch: ', c.name, ')') ELSE c.name END as customer_name,
                    CASE WHEN c.use_owner_info_on_documents = 1 AND owner.id IS NOT NULL THEN owner.phone ELSE c.phone END as customer_phone,
                    d.brand as device_brand, d.model as device_model, d.serial_number as device_serial_number,
+                   j.stock_code,
                    j.customer_complaint as job_customer_complaint, j.shop_recommendation as job_shop_recommendation, j.result as job_result
             FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id
             LEFT JOIN customers owner ON c.owner_customer_id = owner.id

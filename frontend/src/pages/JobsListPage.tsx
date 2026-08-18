@@ -212,7 +212,7 @@ export function JobsListPage() {
                     its own track so nothing wraps unpredictably or piles up on one side at
                     in-between widths. See feedback memory for the revert path if this doesn't
                     read better in practice. */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-4 gap-y-3 items-start">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-3 items-start">
                   <div className="col-span-2 sm:col-span-1 flex items-start gap-2 min-w-0">
                     <div onClick={(e) => toggleSelect(job.id, e)} className="flex-none pt-0.5">
                       <input
@@ -257,12 +257,13 @@ export function JobsListPage() {
                       {job.created_by_name && <p className="text-[10px] text-gray-500 truncate">by {job.created_by_name}</p>}
                     </div>
                   </div>
-                  <div className="min-w-0">
+                  {/* Customer + Device stacked in one wide cell (2026-08-18) -- each field gets
+                      the full cell width instead of splitting it with its neighbor, so long
+                      customer/device names truncate less. */}
+                  <div className="min-w-0 col-span-2 sm:col-span-2 lg:col-span-2">
                     <p className="text-xs text-gray-600 uppercase">Customer</p>
                     <p className="font-semibold truncate">{job.customer_name}</p>
-                  </div>
-                  <div className="min-w-0 col-span-2 sm:col-span-2 lg:col-span-1">
-                    <p className="text-xs text-gray-600 uppercase">Device</p>
+                    <p className="text-xs text-gray-600 uppercase mt-1.5">Device</p>
                     <p className="font-semibold truncate">
                       {job.device_brand} {job.device_model}
                     </p>

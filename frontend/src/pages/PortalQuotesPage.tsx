@@ -80,7 +80,7 @@ export function PortalQuotesPage() {
                   <DocumentActions
                     fetchPdf={() => apiClient.getPortalQuotePdf(q.id)}
                     pdfUrl={`/api/v4/portal/quotes/${q.id}/pdf?token=${token}`}
-                    filename={formatPdfFilename(customerName, q.quote_number)}
+                    filename={formatPdfFilename(customerName, q.quote_number, q.stock_code)}
                     showLabels
                     hideShare
                   />

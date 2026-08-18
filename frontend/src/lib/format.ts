@@ -43,10 +43,23 @@ export function formatIssuePrice(price: string | number | null | undefined): str
   return /^\d+(\.\d+)?$/.test(stripped) ? formatCurrency(stripped) : String(price).trim();
 }
 
-export function formatPdfFilename(customerName: string | undefined | null, docNumber: string | undefined | null): string {
-  const name = (customerName || 'Customer').replace(/[/\\?%*:|"<>]/g, '').trim() || 'Customer';
-  const num = (docNumber || 'Document').replace(/[/\\?%*:|"<>]/g, '').trim() || 'Document';
-  return `${name} ${num}.pdf`;
+// Matches the server-side convention in DocumentRenderer::buildPdfFilename() -- keep the two
+// in sync. Each part becomes underscore-joined alphanumerics; the stock code segment is
+// omitted entirely when there isn't one (general quotes/invoices, multi-job delivery notes).
+function sanitizeFilenamePart(value: string | undefined | null): string {
+  return (value || '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+export function formatPdfFilename(
+  customerName: string | undefined | null,
+  docNumber: string | undefined | null,
+  stockCode?: string | undefined | null
+): string {
+  const parts = [sanitizeFilenamePart(customerName) || 'Customer'];
+  const code = sanitizeFilenamePart(stockCode);
+  if (code) parts.push(code);
+  parts.push(sanitizeFilenamePart(docNumber) || 'Document');
+  return `${parts.join('_')}.pdf`;
 }
 
 // Calendar-day difference (not elapsed hours) so "Day 0" means "today" regardless of what

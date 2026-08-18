@@ -187,7 +187,7 @@ export function PortalJobDetailPage() {
                 <DocumentActions
                   fetchPdf={() => apiClient.getPortalQuotePdf(q.id)}
                   pdfUrl={`/api/v4/portal/quotes/${q.id}/pdf?token=${token}`}
-                  filename={formatPdfFilename(job?.customer_name, q.quote_number)}
+                  filename={formatPdfFilename(job?.customer_name, q.quote_number, job?.stock_code)}
                   showLabels
                   hideShare
                 />
@@ -214,7 +214,7 @@ export function PortalJobDetailPage() {
             <DocumentActions
               fetchPdf={() => apiClient.getPortalInvoicePdf(i.id)}
               pdfUrl={`/api/v4/portal/invoices/${i.id}/pdf?token=${token}`}
-              filename={formatPdfFilename(job?.customer_name, i.invoice_number)}
+              filename={formatPdfFilename(job?.customer_name, i.invoice_number, job?.stock_code)}
               showLabels
               hideShare
             />
