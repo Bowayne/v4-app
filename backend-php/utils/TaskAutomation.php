@@ -40,15 +40,15 @@ class TaskAutomation {
         $assignedTo = $job['created_by'] ?: 1;
 
         $pdo->prepare("
-            INSERT INTO tasks (title, status, priority, assigned_to, visibility, created_by, job_id)
-            VALUES (?, 'pending', 'normal', ?, 'private', ?, ?)
+            INSERT INTO tasks (title, status, priority, assigned_to, visibility, created_by, job_id, status_changed_at)
+            VALUES (?, 'pending', 'normal', ?, 'private', ?, ?, NOW())
         ")->execute([$title, $assignedTo, $assignedTo, $jobId]);
     }
 
     public static function completeJobTasks($pdo, $jobId) {
         if (!$jobId) return;
         $pdo->prepare("
-            UPDATE tasks SET status = 'completed', completed_at = NOW()
+            UPDATE tasks SET status = 'completed', completed_at = NOW(), status_changed_at = NOW()
             WHERE job_id = ? AND status != 'completed' AND deleted_at IS NULL
         ")->execute([$jobId]);
     }

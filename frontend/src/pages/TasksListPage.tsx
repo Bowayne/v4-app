@@ -8,7 +8,7 @@ import { useQuery } from '../hooks/useQuery';
 import { usePreservedListState } from '../hooks/usePreservedListState';
 import { resourceScope } from '../lib/permissions';
 import { apiClient } from '../lib/api';
-import { formatDate, toTitleCase, taskJobStatusBadge, jobStatusLabel, statusLabelMatches } from '../lib/format';
+import { formatDate, formatElapsed, isStaleStatus, STALE_STATUS_DAYS, toTitleCase, taskJobStatusBadge, jobStatusLabel, statusLabelMatches } from '../lib/format';
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: 'Low' },
@@ -16,7 +16,9 @@ const PRIORITY_OPTIONS = [
   { value: 'high', label: 'High' },
 ];
 
-const SORT_KEY = 'tasks_sort_mode';
+// Bumped (was 'tasks_sort_mode') to force a fresh default onto browsers that had 'manual'
+// saved from before -- see sortMode init below, oldest-first is now the default for everyone.
+const SORT_KEY = 'tasks_sort_mode_v2';
 const SORT_OPTIONS = [
   { value: 'manual', label: 'Manual (drag to reorder)' },
   { value: 'customer_az', label: 'Customer: A to Z' },
@@ -46,11 +48,11 @@ export function TasksListPage() {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState('');
-  // Non-admin staff default to oldest-first (their queue is worked in arrival order); admins
-  // keep the manual drag-order default since they're triaging the whole team's queue, not
-  // just working through their own. Either role's explicit choice is remembered per-browser
-  // via localStorage and overrides this default on return visits.
-  const [sortMode, setSortMode] = useState(() => localStorage.getItem(SORT_KEY) || (canManageAll ? 'manual' : 'oldest'));
+  // Oldest-first is the default for everyone, admins included -- the whole staff queue
+  // auto-arranges by age rather than requiring a manual drag-order pass. Either role can still
+  // switch modes (including back to manual) via the dropdown; that explicit choice is
+  // remembered per-browser via localStorage and overrides this default on return visits.
+  const [sortMode, setSortMode] = useState(() => localStorage.getItem(SORT_KEY) || 'oldest');
 
   const changeSort = (mode: string) => {
     setSortMode(mode);
@@ -415,6 +417,15 @@ function TaskRow({
                 ? canManageAll && task.busy_by_name ? `Busy: ${task.busy_by_name}` : 'Working On This'
                 : 'Mark As Busy'}
             </button>
+            {task.status_changed_at && task.status !== 'completed' && (
+              <span
+                className={`text-[11px] font-medium ${isStaleStatus(task.status_changed_at) ? 'text-red-600' : 'text-gray-400'}`}
+                title={`${task.status === 'in_progress' ? 'In progress' : 'Pending'} for ${formatElapsed(task.status_changed_at)}${isStaleStatus(task.status_changed_at) ? ` -- ${STALE_STATUS_DAYS}+ days, may need attention` : ''}`}
+              >
+                {isStaleStatus(task.status_changed_at) && '🚨 '}
+                {formatElapsed(task.status_changed_at)}
+              </span>
+            )}
           </div>
           {task.description && !isEditing && (
             <p className="text-sm text-gray-600 mt-1 break-words">{task.description}</p>

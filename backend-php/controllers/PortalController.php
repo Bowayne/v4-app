@@ -1070,9 +1070,12 @@ HTML;
             return;
         }
 
-        $this->pdo->prepare("UPDATE jobs SET checklist_fee_status = 'cancelled', status = 'intake' WHERE id = ?")->execute([$jobId]);
-        if ($job['status'] !== 'intake') {
-            $this->pdo->prepare("INSERT INTO job_status_history (job_id, from_status, to_status) VALUES (?, ?, 'intake')")
+        // Reverts to 'diagnosis' (not the old 'intake') -- Being Diagnosed is the first step a
+        // job sits in now, so that's the correct "back to square one" state once the checklist
+        // fee request that had moved it along is cancelled.
+        $this->pdo->prepare("UPDATE jobs SET checklist_fee_status = 'cancelled', status = 'diagnosis' WHERE id = ?")->execute([$jobId]);
+        if ($job['status'] !== 'diagnosis') {
+            $this->pdo->prepare("INSERT INTO job_status_history (job_id, from_status, to_status) VALUES (?, ?, 'diagnosis')")
                 ->execute([$jobId, $job['status']]);
         }
         $this->audit->log('CHECKLIST_FEE_CANCELLED', 'Job', $jobId, null, null,

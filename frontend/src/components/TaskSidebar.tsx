@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useQuery } from '../hooks/useQuery';
 import { apiClient } from '../lib/api';
 import { hasTab, resourceScope } from '../lib/permissions';
-import { formatDate, toTitleCase, taskJobStatusBadge, jobStatusLabel, statusLabelMatches } from '../lib/format';
+import { formatDate, formatElapsed, isStaleStatus, STALE_STATUS_DAYS, toTitleCase, taskJobStatusBadge, jobStatusLabel, statusLabelMatches } from '../lib/format';
 import { ImportantToggle } from './ImportantToggle';
 
 const HIDDEN_KEY = 'task_sidebar_hidden';
@@ -60,10 +60,9 @@ export function TaskSidebar({ topOffset }: { topOffset: number }) {
         t.job_repairs?.toLowerCase().includes(term) ||
         (t.job_status && statusLabelMatches(jobStatusLabel(t.job_status), search))
       )
-      .sort((a: any, b: any) => {
-        if (!!a.due_date !== !!b.due_date) return a.due_date ? -1 : 1;
-        return (a.due_date || '').localeCompare(b.due_date || '');
-      });
+      // Auto-arranged oldest to newest (by creation date) -- matches the Tasks page's default
+      // sort, so the sidebar's ordering isn't a surprise once you open the full page.
+      .sort((a: any, b: any) => (a.created_at || '').localeCompare(b.created_at || ''));
   }, [tasks, user?.id, canManageAll, search]);
 
   if (!canSee) return null;
@@ -221,6 +220,15 @@ export function TaskSidebar({ topOffset }: { topOffset: number }) {
                       {task.status === 'in_progress' && <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />}
                       {task.status === 'in_progress' ? 'Working On This' : 'Mark As Busy'}
                     </button>
+                    {task.status_changed_at && (
+                      <span
+                        className={`text-[11px] font-medium ${isStaleStatus(task.status_changed_at) ? 'text-red-600' : 'text-gray-400'}`}
+                        title={`${task.status === 'in_progress' ? 'In progress' : 'Pending'} for ${formatElapsed(task.status_changed_at)}${isStaleStatus(task.status_changed_at) ? ` -- ${STALE_STATUS_DAYS}+ days, may need attention` : ''}`}
+                      >
+                        {isStaleStatus(task.status_changed_at) && '🚨 '}
+                        {formatElapsed(task.status_changed_at)}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

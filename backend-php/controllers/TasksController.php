@@ -169,6 +169,7 @@ class TasksController {
             'assigned_to' => $assignedTo,
             'visibility' => $visibility,
             'created_by' => $userId,
+            'status_changed_at' => date('Y-m-d H:i:s'),
         ]);
 
         $task = $this->db->getById($taskId);
@@ -219,6 +220,12 @@ class TasksController {
         if (array_key_exists('status', $data) && in_array($data['status'], self::STATUS_OPTIONS)) {
             $updates['status'] = $data['status'];
             $updates['completed_at'] = $data['status'] === 'completed' ? date('Y-m-d H:i:s') : null;
+            // Only stamp this when the status actually changes value -- a no-op update (e.g.
+            // re-sending the same status alongside a title edit) shouldn't reset the "how long
+            // in this status" clock the sidebar/Tasks page display.
+            if ($data['status'] !== $existing['status']) {
+                $updates['status_changed_at'] = date('Y-m-d H:i:s');
+            }
             // Records who flipped it to "busy" (in_progress) -- anyone assigned to a task, or
             // an admin covering for someone, can mark themselves busy on it; clears again once
             // it moves off in_progress either way (back to pending, or done).

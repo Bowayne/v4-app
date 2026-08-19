@@ -89,6 +89,37 @@ export function formatDate(value: string | null | undefined): string {
   return d.toLocaleDateString();
 }
 
+// Compact "how long ago" -- used for the "time in current status" badge on Tasks/TaskSidebar
+// (tasks.status_changed_at). Rounds down to the largest unit; returns '' for missing/invalid
+// input so callers can hide the badge entirely (e.g. legacy rows with no timestamp).
+export function formatElapsed(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks}w`;
+  return `${Math.floor(days / 30)}mo`;
+}
+
+// Threshold for the "stuck" alarm on the status-age badge (Tasks page / TaskSidebar) -- a
+// task sitting in the same status this long or longer is flagged red instead of the normal
+// gray, since it's likely fallen through the cracks rather than genuinely being untouched.
+export const STALE_STATUS_DAYS = 5;
+
+export function isStaleStatus(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return false;
+  return Math.floor((Date.now() - d.getTime()) / 86400000) >= STALE_STATUS_DAYS;
+}
+
 // Shared between PortalDashboardPage and PortalJobDetailPage so the customer-facing status
 // wording only needs to change in one place.
 export const JOB_STATUS_LABELS: Record<string, string> = {
@@ -119,8 +150,12 @@ export const JOB_STATUS_LABELS: Record<string, string> = {
 export const JOB_STATUS_ARCHIVED = ['returned', 'completed', 'paid', 'void'];
 
 // Every status a job can be manually set to via the status dropdown (jobs list + job detail).
+// 'intake' ("Received") is deliberately excluded -- Being Diagnosed is the first step once a
+// job is booked in (JobsController::create() already defaults new jobs straight to 'diagnosis'),
+// so intake was a dead step nothing needed. It stays in JOB_STATUS_LABELS/COLORS above so any
+// old job_status_history entry still referencing it renders "Received" instead of raw 'intake'.
 export const JOB_STATUS_OPTIONS = [
-  'pending_collection', 'intake', 'pending_approval', 'approved_admin', 'diagnosis', 'in-progress', 're_quote_pending',
+  'pending_collection', 'pending_approval', 'approved_admin', 'diagnosis', 'in-progress', 're_quote_pending',
   'waiting_for_parts', 'preparing_checklist', 'ready_for_collection', 'unclaimed', 'returned', 'completed', 'invoiced', 'paid', 'void',
   'cancelled_please_return', 'cancelled_shop',
 ];
