@@ -103,9 +103,9 @@ function ReapprovalPermissionCard() {
 
   return (
     <div className="bg-white p-5 rounded-lg shadow">
-      <h2 className="text-lg font-semibold text-primary">"Please Re-Approve" Status</h2>
+      <h2 className="text-lg font-semibold text-primary">"Pending Re-Approval" Status</h2>
       <p className="text-sm text-gray-500 mt-0.5 mb-3">
-        Administrators can always mark a job "PLEASE RE-APPROVE ITEM RE-QUOTED" (reopens the client's already-approved quote so a newly-found fault can be added, then re-sent for approval). Control whether technicians can use it too.
+        Administrators can always mark a job "PENDING RE-APPROVAL" (reopens the client's already-approved quote so a newly-found fault can be added, then re-sent for approval). Control whether technicians can use it too.
       </p>
       {isLoading ? (
         <p className="text-sm text-gray-500">Loading...</p>
@@ -316,7 +316,7 @@ export function SettingsPage() {
           {/* ── Unpaid Invoice Reminders ─────────────────────────────── */}
           <UnpaidReminderCard />
 
-          {/* ── "Please Re-Approve" Permission ───────────────────────── */}
+          {/* ── "Pending Re-Approval" Permission ─────────────────────── */}
           <ReapprovalPermissionCard />
 
           {/* ── Unclaimed Item Storage Fees ──────────────────────────── */}

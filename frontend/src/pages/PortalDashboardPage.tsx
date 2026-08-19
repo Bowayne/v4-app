@@ -85,7 +85,7 @@ function ReapprovalPopup({ jobs, onGoToJob }: { jobs: any[]; onGoToJob: (jobId: 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-6">
-        <h2 className="text-lg font-bold mb-2 text-amber-700">Please Re-Approve</h2>
+        <h2 className="text-lg font-bold mb-2 text-amber-700">Pending Re-Approval</h2>
         <p className="text-sm text-gray-700 mb-4">
           {jobs.length === 1
             ? 'One of your repairs was re-quoted after you already approved it, and needs your approval again.'

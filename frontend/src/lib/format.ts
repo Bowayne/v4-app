@@ -98,7 +98,7 @@ export const JOB_STATUS_LABELS: Record<string, string> = {
   approved_admin: 'Approved (Admin)',
   diagnosis: 'Being Diagnosed',
   'in-progress': 'Repair In Progress',
-  re_quote_pending: 'Please Re-Approve Item Re-Quoted',
+  re_quote_pending: 'Pending Re-Approval',
   waiting_for_parts: 'Waiting for Parts',
   preparing_checklist: 'Preparing Full Checklist',
   ready_for_collection: 'Ready for Collection/Delivery',
