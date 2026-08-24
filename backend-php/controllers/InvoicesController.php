@@ -101,9 +101,13 @@ class InvoicesController {
             // Native prepares (PDO::ATTR_EMULATE_PREPARES=false) don't allow reusing a named
             // placeholder more than once, so each LIKE gets its own, all bound to the same value.
             $term = "%$search%";
-            $clause = "(i.invoice_number LIKE :qin OR c.name LIKE :qcn OR c.phone LIKE :qcp OR j.job_number LIKE :qjn OR j.stock_code LIKE :qsc OR d.brand LIKE :qdb OR d.model LIKE :qdm OR d.serial_number LIKE :qds";
+            // line_items_json is a raw JSON text match -- deliberately not JSON_SEARCH()/a real
+            // key lookup, since legacy-imported invoices use "desc" and natively-created ones
+            // use "description" (see normalizeLineItem()); a plain LIKE on the whole blob finds
+            // the text regardless of which key it's stored under, so "Canon ink" finds it either way.
+            $clause = "(i.invoice_number LIKE :qin OR c.name LIKE :qcn OR c.phone LIKE :qcp OR j.job_number LIKE :qjn OR j.stock_code LIKE :qsc OR d.brand LIKE :qdb OR d.model LIKE :qdm OR d.serial_number LIKE :qds OR i.line_items_json LIKE :qli";
             $params[':qin'] = $term; $params[':qcn'] = $term; $params[':qcp'] = $term; $params[':qjn'] = $term;
-            $params[':qsc'] = $term; $params[':qdb'] = $term; $params[':qdm'] = $term; $params[':qds'] = $term;
+            $params[':qsc'] = $term; $params[':qdb'] = $term; $params[':qdm'] = $term; $params[':qds'] = $term; $params[':qli'] = $term;
             $statusKeys = StatusLabels::matchingKeys(StatusLabels::INVOICE, $search);
             foreach ($statusKeys as $i => $key) {
                 $clause .= " OR i.status = :st$i";

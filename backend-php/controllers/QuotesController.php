@@ -178,9 +178,12 @@ class QuotesController {
             // Native prepares (PDO::ATTR_EMULATE_PREPARES=false) don't allow reusing a named
             // placeholder more than once, so each LIKE gets its own, all bound to the same value.
             $term = "%$search%";
-            $clause = "(q.quote_number LIKE :qqn OR c.name LIKE :qcn OR c.phone LIKE :qcp OR j.job_number LIKE :qjn OR j.stock_code LIKE :qsc OR d.brand LIKE :qdb OR d.model LIKE :qdm OR d.serial_number LIKE :qds";
+            // line_items_json is a raw JSON text match, same reasoning as InvoicesController::
+            // list() -- legacy "desc" vs native "description" keys both just fall out of a plain
+            // LIKE on the whole blob.
+            $clause = "(q.quote_number LIKE :qqn OR c.name LIKE :qcn OR c.phone LIKE :qcp OR j.job_number LIKE :qjn OR j.stock_code LIKE :qsc OR d.brand LIKE :qdb OR d.model LIKE :qdm OR d.serial_number LIKE :qds OR q.line_items_json LIKE :qli";
             $params[':qqn'] = $term; $params[':qcn'] = $term; $params[':qcp'] = $term; $params[':qjn'] = $term;
-            $params[':qsc'] = $term; $params[':qdb'] = $term; $params[':qdm'] = $term; $params[':qds'] = $term;
+            $params[':qsc'] = $term; $params[':qdb'] = $term; $params[':qdm'] = $term; $params[':qds'] = $term; $params[':qli'] = $term;
             $statusKeys = StatusLabels::matchingKeys(StatusLabels::QUOTE, $search);
             foreach ($statusKeys as $i => $key) {
                 $clause .= " OR q.status = :st$i";
