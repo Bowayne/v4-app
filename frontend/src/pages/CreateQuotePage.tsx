@@ -27,6 +27,27 @@ export function CreateQuotePage() {
   const [lineItems, setLineItems] = useState<LineItem[]>(isJobQuote ? [] : [{ description: '', qty: 1, rate: 0, amount: 0 }]);
   const [totals, setTotals] = useState({ subtotal: 0, discount: 0, tax: 0, total: 0 });
 
+  // Groups line items by option_number -- same pattern as EditQuotePage, so a brand-new quote
+  // can be created multi-option from the start instead of needing a follow-up edit. With
+  // everything at option 1 (the common case), this is just one group and the page behaves
+  // exactly as before.
+  const optionGroups: Record<number, LineItem[]> = {};
+  lineItems.forEach((item) => {
+    const opt = item.option_number || 1;
+    (optionGroups[opt] = optionGroups[opt] || []).push(item);
+  });
+  const optionNumbers = Object.keys(optionGroups).map(Number).sort((a, b) => a - b);
+  const isMultiOption = optionNumbers.length > 1;
+  const nextOptionNumber = (optionNumbers[optionNumbers.length - 1] || 1) + 1;
+
+  const updateOptionGroup = (optionNumber: number, newGroupItems: LineItem[]) => {
+    const otherItems = lineItems.filter((item) => (item.option_number || 1) !== optionNumber);
+    setLineItems([...otherItems, ...newGroupItems]);
+  };
+  const addAnotherOption = () => {
+    setLineItems([...lineItems, { description: '', qty: 1, rate: 0, amount: 0, option_number: nextOptionNumber }]);
+  };
+
   const { data: job, isLoading: jobLoading } = useQuery<any>(
     () => apiClient.getJob(jobId || ''),
     [jobId],
@@ -95,9 +116,14 @@ export function CreateQuotePage() {
   return (
     <Layout>
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6">
-          {isJobQuote ? 'Create Quote (Job)' : 'Create Quote (General)'}
-        </h1>
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-3xl font-bold">
+            {isJobQuote ? 'Create Quote (Job)' : 'Create Quote (General)'}
+          </h1>
+          <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
+            ← Back
+          </Button>
+        </div>
 
         {submitError && (
           <div className="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">{submitError}</div>
@@ -146,13 +172,40 @@ export function CreateQuotePage() {
           </div>
 
           <div className="mb-6 border-t pt-4">
-            <h2 className="text-lg font-semibold mb-4">Line Items</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold">Line Items</h2>
+              {isMultiOption && (
+                <span className="text-xs text-amber-700 bg-amber-50 border border-amber-300 px-2 py-1 rounded">
+                  Multiple options -- client must choose one before this can be approved
+                </span>
+              )}
+            </div>
             {isJobQuote && lineItems.length === 0 && (
               <p className="text-sm text-gray-600 mb-2">
                 No identified repairs on this job yet — add them below, or from the job details page.
               </p>
             )}
-            <LineItemsEditor items={lineItems} onChange={setLineItems} disabled={isSubmitting} />
+            {optionNumbers.map((optionNumber) => (
+              <div key={optionNumber} className={isMultiOption ? 'mb-4 border-2 border-primary/30 rounded-lg p-3' : ''}>
+                {isMultiOption && (
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-bold text-primary">Option {optionNumber}</h3>
+                    <span className="text-sm font-semibold text-primary">
+                      {formatCurrency(optionGroups[optionNumber].reduce((sum, item) => sum + (item.amount || 0), 0))}
+                    </span>
+                  </div>
+                )}
+                <LineItemsEditor
+                  items={optionGroups[optionNumber]}
+                  onChange={(items) => updateOptionGroup(optionNumber, items)}
+                  optionNumber={optionNumber}
+                  disabled={isSubmitting}
+                />
+              </div>
+            ))}
+            <button type="button" onClick={addAnotherOption} disabled={isSubmitting} className="mt-1 text-sm text-primary hover:underline">
+              + Add Another Option
+            </button>
           </div>
 
           <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-4 border-t pt-4">
@@ -182,24 +235,32 @@ export function CreateQuotePage() {
             VAT is currently disabled — not yet VAT registered. This will be a <strong>Non-VAT Quote</strong>.
           </div>
 
-          <div className="mb-6 p-4 bg-blue-50 rounded border-2 border-primary">
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Subtotal</span>
-                <span className="font-semibold">{formatCurrency(totals.subtotal)}</span>
-              </div>
-              {totals.discount > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>Discount</span>
-                  <span>-{formatCurrency(totals.discount)}</span>
+          {isMultiOption && (
+            <p className="mb-6 -mt-3 text-xs text-gray-500">
+              This discount applies to whichever option the client ends up choosing — each option above shows its own subtotal before discount.
+            </p>
+          )}
+
+          {!isMultiOption && (
+            <div className="mb-6 p-4 bg-blue-50 rounded border-2 border-primary">
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Subtotal</span>
+                  <span className="font-semibold">{formatCurrency(totals.subtotal)}</span>
                 </div>
-              )}
-              <div className="pt-2 border-t-2 border-primary flex justify-between text-lg">
-                <span className="font-bold">Total</span>
-                <span className="font-bold text-primary">{formatCurrency(totals.total)}</span>
+                {totals.discount > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>Discount</span>
+                    <span>-{formatCurrency(totals.discount)}</span>
+                  </div>
+                )}
+                <div className="pt-2 border-t-2 border-primary flex justify-between text-lg">
+                  <span className="font-bold">Total</span>
+                  <span className="font-bold text-primary">{formatCurrency(totals.total)}</span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           <div className="mb-6">
             <TextField

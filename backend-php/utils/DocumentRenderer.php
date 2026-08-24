@@ -409,43 +409,127 @@ HTML;
         return implode("\n", $lines);
     }
 
+    // One quote number, one page per option -- each page is laid out identically to a normal
+    // single-option quote (header/info panel/line items/totals/bank/terms all repeated), just
+    // scoped to that option's items, so printing/scrolling through the PDF reads as "here are
+    // your N choices, each a complete quote" rather than one compressed multi-section summary.
     private static function multiOptionQuotePdf($doc, $lineItems) {
         $groups = self::groupByOption($lineItems);
+        $optionCount = count($groups);
+        $pdf = new SimplePdf();
+        $isVat = !empty($doc['vat_enabled']);
+        $docLabel = ($isVat ? '' : 'NON-VAT ') . strtoupper(DocumentTheme::get('quote')['label']);
 
-        [$r, $g, $b] = self::renderHeaderPdf($pdf = new SimplePdf(), 'quote', "QUOTE #{$doc['quote_number']}");
-        $y = self::renderInfoPanelPdf($pdf, 100, [
-            ['label' => 'Customer', 'value' => $doc['customer_name'] ?? ''],
-            ['label' => 'Date', 'value' => substr((string)($doc['created_at'] ?? ''), 0, 10)],
-            ['label' => 'Status', 'value' => 'Awaiting Option Choice'],
-        ]);
-
-        $pdf->text(40, $y, "This repair has more than one option -- please choose one. The total only applies once you've chosen.", 9, true);
-        $y += 24;
-
+        $first = true;
         foreach ($groups as $optionNumber => $items) {
-            $y = self::renderSectionLabelPdf($pdf, $y, "Option $optionNumber");
-            $subtotal = 0;
+            if (!$first) $pdf->newPage();
+            $first = false;
+
+            [$r, $g, $b] = self::renderHeaderPdf($pdf, 'quote', "$docLabel #{$doc['quote_number']}");
+
+            $validUntil = date('Y-m-d', strtotime(($doc['created_at'] ?? 'now') . ' + ' . ($doc['validity_days'] ?? 30) . ' days'));
+            $y = self::renderInfoPanelPdf($pdf, 100, [
+                ['label' => 'Customer', 'value' => $doc['customer_name'] ?? ''],
+                ['label' => 'Date', 'value' => substr((string)($doc['created_at'] ?? ''), 0, 10)],
+                ['label' => 'Valid Until', 'value' => $validUntil],
+                ['label' => 'Option', 'value' => "$optionNumber of $optionCount", 'color' => [217, 119, 6]],
+            ]);
+
+            $pdf->text(40, $y, "This quote has $optionCount options -- this page covers Option $optionNumber only. Please let us know which one you'd like to go ahead with.", 9, true);
+            $y += 20;
+
+            $y = self::renderSectionLabelPdf($pdf, $y, "Option $optionNumber Line Items");
+
+            $drawTableHeader = function () use ($pdf, $r, $g, $b, &$y) {
+                $pdf->setFillColor($r, $g, $b);
+                $pdf->rect(40, $y, 515, 20);
+                $pdf->setTextColor(255, 255, 255);
+                $pdf->text(46, $y + 14, '#', 9, true);
+                $pdf->text(64, $y + 14, 'Description', 9, true);
+                $pdf->text(340, $y + 14, 'Qty', 9, true);
+                $pdf->text(400, $y + 14, 'Rate', 9, true);
+                $pdf->text(480, $y + 14, 'Amount', 9, true);
+                $y += 34;
+                $pdf->setTextColor(0, 0, 0);
+            };
+            $drawTableHeader();
+
+            $itemsBottomMargin = 770;
+            $subtotal = 0.0;
+            $idx = 0;
             foreach ($items as $item) {
-                $amount = (float)($item['amount'] ?? ($item['qty'] * $item['rate']));
-                $subtotal += $amount;
-                foreach (explode("\n", wordwrap($item['description'], 80, "\n", true)) as $i => $line) {
-                    $pdf->text(46, $y, $i === 0 ? $line : "  $line", 9);
-                    if ($i === 0) $pdf->text(500, $y, 'R ' . number_format($amount, 2), 9);
+                $idx++;
+                $desc = (string)$item['description'];
+                $qty = (string)$item['qty'];
+                $rate = number_format((float)$item['rate'], 2);
+                $amountFloat = (float)($item['amount'] ?? ($item['qty'] * $item['rate']));
+                $amount = number_format($amountFloat, 2);
+                $subtotal += $amountFloat;
+                $rawLines = preg_split('/\r\n|\r|\n/', (string)$desc);
+                $descLines = [];
+                foreach ($rawLines as $rawLine) {
+                    $rawLine = str_replace(["\xC2\xA0", "\u{00A0}", '&nbsp;'], ' ', $rawLine);
+                    if (trim($rawLine) === '') {
+                        $descLines[] = '';
+                        continue;
+                    }
+                    foreach (explode("\n", wordwrap($rawLine, 40, "\n", false)) as $w) {
+                        $descLines[] = $w;
+                    }
+                }
+                if (empty($descLines)) $descLines = [''];
+                $rowHeight = count($descLines) * 12 + 4;
+                if ($y + $rowHeight > $itemsBottomMargin) {
+                    $pdf->newPage();
+                    $y = 50;
+                    $drawTableHeader();
+                }
+                $pdf->text(46, $y, (string)$idx, 9);
+                $pdf->text(340, $y, $qty, 9);
+                $pdf->text(400, $y, "R $rate", 9);
+                $pdf->text(480, $y, "R $amount", 9);
+                foreach ($descLines as $line) {
+                    $pdf->text(64, $y, $line, 9);
                     $y += 12;
                 }
+                $y += 4;
             }
-            $pdf->text(400, $y, "Option $optionNumber Total:", 10, true);
-            $pdf->text(500, $y, 'R ' . number_format($subtotal, 2), 10, true);
-            $y += 24;
 
-            if ($y > 700) { $pdf->newPage(); $y = 50; }
+            if ($y + 60 > 680) { $pdf->newPage(); $y = 50; }
+            $y += 10;
+            $pdf->line(40, $y, 555, $y);
+            $y += 16;
+
+            $pdf->text(400, $y, 'Sub Total:', 9, true);
+            $pdf->text(480, $y, 'R ' . number_format($subtotal, 2), 9);
+            $y += 16;
+
+            // Same "whichever option is chosen" discount as EditQuotePage/resolveSelectedOption
+            // -- a quote-level setting entered before the choice is known, shown here per page
+            // as an estimate of what that option's final total would be if picked.
+            $discountAmount = (float)($doc['discount_amount'] ?? 0);
+            if ($doc['discount_type'] === 'percentage') {
+                $discountAmount = ($subtotal * $discountAmount) / 100;
+            }
+            if ($discountAmount > 0) {
+                $pdf->text(400, $y, 'Discount:', 9, true);
+                $pdf->text(480, $y, '-R ' . number_format($discountAmount, 2), 9);
+                $y += 16;
+            }
+
+            $optionTotal = $subtotal - $discountAmount;
+            $pdf->setTextColor($r, $g, $b);
+            $pdf->text(400, $y, 'Option Total:', 12, true);
+            $pdf->text(480, $y, 'R ' . number_format($optionTotal, 2), 12, true);
+            $pdf->setTextColor(0, 0, 0);
+            $y += 20;
+
+            $y = self::footerAnchorPdf($pdf, $y);
+            $y = self::renderBankBoxPdf($pdf, $y);
+            $y = self::renderDataLossBoxPdf($pdf, $y);
+            $y += 10;
+            self::renderTermsPdf($pdf, $y, 'quote');
         }
-
-        $y = self::footerAnchorPdf($pdf, $y);
-        $y = self::renderBankBoxPdf($pdf, $y);
-        $y = self::renderDataLossBoxPdf($pdf, $y);
-        $y += 10;
-        self::renderTermsPdf($pdf, $y, 'quote');
 
         return $pdf->output();
     }

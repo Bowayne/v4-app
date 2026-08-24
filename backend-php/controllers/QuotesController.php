@@ -255,15 +255,28 @@ class QuotesController {
 
         // Calculate totals
         $lineItems = $data['line_items_json'] ?? [];
-        $subtotal = $this->calculateLineItemsTotal($lineItems);
-        $discountAmount = $this->calculateDiscount($subtotal, $data['discount_type'] ?? null, $data['discount_amount'] ?? 0);
-        $subtotalAfter = $subtotal - $discountAmount;
         // VAT disabled — business is not yet VAT registered. Ignore any client-supplied
         // vat_enabled/vat_rate until registration completes, then remove this override.
         $vatEnabled = false;
         $vatRate = 0;
-        $taxAmount = $subtotalAfter * $vatRate;
-        $total = $subtotalAfter + $taxAmount;
+
+        // A quote spanning 2+ option bundles (see LineItemsEditor/EditQuotePage's "+ Add
+        // Another Option") has no single total until the client picks one -- same rule as
+        // update()'s multi-option branch and syncFromRepairs()/resolveSelectedOption().
+        $optionNumbers = array_unique(array_map(function ($item) { return (int)($item['option_number'] ?? 1); }, (array)$lineItems));
+        if (count($optionNumbers) > 1) {
+            $subtotal = null;
+            $discountAmount = $data['discount_amount'] ?? 0; // quote-level setting staff can still set up front
+            $subtotalAfter = null;
+            $taxAmount = null;
+            $total = null;
+        } else {
+            $subtotal = $this->calculateLineItemsTotal($lineItems);
+            $discountAmount = $this->calculateDiscount($subtotal, $data['discount_type'] ?? null, $data['discount_amount'] ?? 0);
+            $subtotalAfter = $subtotal - $discountAmount;
+            $taxAmount = $subtotalAfter * $vatRate;
+            $total = $subtotalAfter + $taxAmount;
+        }
 
         $userRole = $this->currentUser['role'] ?? 'technician';
         $isDraft = array_key_exists('is_draft', $data)
@@ -310,8 +323,9 @@ class QuotesController {
             $this->syncJobStatus((int)$data['job_id'], 'pending_approval');
         }
 
-        // Check NETR if job is linked
-        if ($quote['job_id']) {
+        // Check NETR if job is linked -- skipped for a multi-option quote, which has no total
+        // yet to compare against the device's as-is value.
+        if ($quote['job_id'] && $total !== null) {
             $this->checkNETR($quote['job_id'], $total);
         }
 
