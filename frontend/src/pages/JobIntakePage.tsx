@@ -8,6 +8,8 @@ import { ExtrasEditor, ExtraItem, DEVICE_TYPE_OPTIONS } from '../components/Extr
 import { DocumentActions } from '../components/DocumentActions';
 import { useForm } from '../hooks/useForm';
 import { useQuery } from '../hooks/useQuery';
+import { useAuth } from '../contexts/AuthContext';
+import { hasCustomersCapability } from '../lib/permissions';
 import { apiClient } from '../lib/api';
 import { jobStatusLabel, toTitleCase } from '../lib/format';
 
@@ -30,6 +32,8 @@ const CLOSED_STATUSES = ['completed', 'invoiced', 'paid', 'void', 'returned'];
 
 export function JobIntakePage() {
   const navigate = useNavigate();
+  const { permissions } = useAuth();
+  const canCreateCustomer = hasCustomersCapability(permissions, 'create');
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '' });
   const [quickAddError, setQuickAddError] = useState('');
@@ -88,9 +92,15 @@ export function JobIntakePage() {
     }
   };
 
+  // Placeholder text staff type when a device has no legible/visible serial -- every job with
+  // one of these "matches" every other one, which isn't a real duplicate-intake signal at all.
+  const UNKNOWN_SERIALS = new Set(['unknown', 'n/a', 'na', 'none', 'no serial', 'not visible', 'not found', '-', '*']);
   const serial = (values.device_serial || '').trim().toLowerCase();
-  const duplicateMatches = serial
-    ? (allJobs || []).filter((j: any) => (j.device_serial_number || '').trim().toLowerCase() === serial)
+  const duplicateMatches = serial && !UNKNOWN_SERIALS.has(serial)
+    ? (allJobs || []).filter((j: any) => {
+        const other = (j.device_serial_number || '').trim().toLowerCase();
+        return other === serial && !UNKNOWN_SERIALS.has(other);
+      })
     : [];
 
   return (
@@ -98,13 +108,18 @@ export function JobIntakePage() {
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-3xl font-bold">New Job Intake</h1>
-          <DocumentActions
-            fetchPdf={() => apiClient.getDisclaimerPdf()}
-            pdfUrl={`/api/v4/disclaimer?token=${localStorage.getItem('auth_token') || ''}`}
-            filename="Disclaimer.pdf"
-            hideShare
-            showLabels
-          />
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
+              ← Back
+            </Button>
+            <DocumentActions
+              fetchPdf={() => apiClient.getDisclaimerPdf()}
+              pdfUrl={`/api/v4/disclaimer?token=${localStorage.getItem('auth_token') || ''}`}
+              filename="Disclaimer.pdf"
+              hideShare
+              showLabels
+            />
+          </div>
         </div>
 
         {(submitError || quickAddError) && (
@@ -124,16 +139,18 @@ export function JobIntakePage() {
               error={errors.customer_id}
               disabled={customersLoading || isSubmitting}
             />
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setShowNewCustomer(!showNewCustomer)}
-              className="text-sm"
-            >
-              {showNewCustomer ? 'Cancel' : '+ New Customer'}
-            </Button>
+            {canCreateCustomer && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setShowNewCustomer(!showNewCustomer)}
+                className="text-sm"
+              >
+                {showNewCustomer ? 'Cancel' : '+ New Customer'}
+              </Button>
+            )}
 
-            {showNewCustomer && (
+            {canCreateCustomer && showNewCustomer && (
               <div className="mt-3 p-4 bg-gray-50 rounded border">
                 <TextField
                   label="Customer Name"

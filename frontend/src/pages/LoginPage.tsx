@@ -19,7 +19,11 @@ export function LoginPage() {
       const response = await apiClient.login(data.username, data.password);
       localStorage.setItem('auth_token', response.data.data.token);
       refetch();
-      navigate('/');
+      // Admin's own call (2026-08-24): admin lands on Jobs, every other staff role (technicians
+      // etc.) lands on Tasks -- the dedicated Tasks page is the day-to-day work list for them,
+      // where Dashboard/Jobs was previously the default for everyone regardless of role.
+      const role = response.data.data.user?.role;
+      navigate(role === 'administrator' ? '/jobs' : '/tasks');
     }
   );
 

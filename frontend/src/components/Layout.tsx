@@ -1,10 +1,9 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { hasTab, hasAdminCapability } from '../lib/permissions';
 import { ThemeToggle } from './ThemeToggle';
 import { ZoomControl } from './ZoomControl';
-import { TaskSidebar } from './TaskSidebar';
 
 interface LayoutProps {
   children: ReactNode;
@@ -24,6 +23,7 @@ const NAV_ITEMS: { key: string; href: string; label: string; matchPrefix?: boole
   { key: 'price_lists', href: '/price-lists', label: 'Price Lists', matchPrefix: true },
   { key: 'documents', href: '/documents', label: 'Documents', matchPrefix: true },
   { key: 'stock', href: '/stock', label: 'Stock', matchPrefix: true },
+  { key: 'shop_orders', href: '/shop-orders', label: 'Shop Orders', matchPrefix: true },
   { key: 'payments', href: '/payments', label: 'Payments' },
   { key: 'customers', href: '/customers', label: 'Customers', matchPrefix: true },
   { key: 'recently_deleted', href: '/recently-deleted', label: 'Recently Deleted' },
@@ -34,19 +34,6 @@ export function Layout({ children }: LayoutProps) {
   const location = useLocation();
   const { permissions, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navRef = useRef<HTMLElement>(null);
-  const [navHeight, setNavHeight] = useState(0);
-
-  // Nav wraps to a second row at some viewport widths (many tabs), so its rendered height
-  // isn't a fixed constant -- measure it so the sidebar starts right below it, not on top of it.
-  useEffect(() => {
-    if (!navRef.current) return;
-    const el = navRef.current;
-    const observer = new ResizeObserver(() => setNavHeight(el.getBoundingClientRect().height));
-    observer.observe(el);
-    setNavHeight(el.getBoundingClientRect().height);
-    return () => observer.disconnect();
-  }, [mobileMenuOpen]);
 
   const handleLogout = () => {
     logout();
@@ -66,7 +53,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <nav ref={navRef} className="bg-white shadow-sm">
+      <nav className="bg-white shadow-sm">
         <div className="max-w-7xl mx-auto px-4">
           {/* Top tier: logo + utility controls -- always a single line, regardless of how the
               nav-links tier below wraps. Keeping these in their own row (rather than sharing
@@ -196,7 +183,6 @@ export function Layout({ children }: LayoutProps) {
         )}
       </nav>
       <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8">{children}</main>
-      <TaskSidebar topOffset={navHeight} />
     </div>
   );
 }
