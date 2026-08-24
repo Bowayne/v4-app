@@ -22,6 +22,9 @@ class DisclaimerController {
         if ($jobId) {
             $stmt = $this->pdo->prepare("
                 SELECT j.job_number, j.stock_code, c.name as customer_name,
+                       c.billing_address as customer_billing_address, c.city as customer_city,
+                       c.postal_code as customer_postal_code, c.country as customer_country,
+                       c.vat_number as customer_vat_number, c.company_registration_number as customer_company_registration_number,
                        d.brand as device_brand, d.model as device_model
                 FROM jobs j
                 LEFT JOIN customers c ON j.customer_id = c.id

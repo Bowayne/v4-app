@@ -247,7 +247,12 @@ class DeliveryNotesController {
     }
 
     private function downloadPdf($id) {
-        $stmt = $this->pdo->prepare("SELECT dn.*, c.name as customer_name FROM delivery_notes dn LEFT JOIN customers c ON dn.customer_id = c.id WHERE dn.id = ? AND dn.deleted_at IS NULL");
+        $stmt = $this->pdo->prepare("
+            SELECT dn.*, c.name as customer_name, c.billing_address as customer_billing_address,
+                   c.city as customer_city, c.postal_code as customer_postal_code, c.country as customer_country,
+                   c.vat_number as customer_vat_number, c.company_registration_number as customer_company_registration_number
+            FROM delivery_notes dn LEFT JOIN customers c ON dn.customer_id = c.id WHERE dn.id = ? AND dn.deleted_at IS NULL
+        ");
         $stmt->execute([$id]);
         $note = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$note) { http_response_code(404); echo Response::error('Delivery note not found', 404); return; }

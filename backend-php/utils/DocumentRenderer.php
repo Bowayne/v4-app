@@ -190,6 +190,71 @@ class DocumentRenderer {
         return $y + $boxHeight + 16;
     }
 
+    // First non-blank value found trying each key in turn -- lets renderCustomerBlockPdf accept
+    // both a joined document row (customer_name, customer_billing_address, ...) and a raw
+    // customers-table row (name, billing_address, ...) without every call site normalizing keys.
+    private static function firstValue($arr, $keys) {
+        foreach ($keys as $key) {
+            $v = trim((string)($arr[$key] ?? ''));
+            if ($v !== '') return $v;
+        }
+        return '';
+    }
+
+    // Customer name/address/VAT/reg number, on its own full-width block above the compact
+    // info-panel columns (Date/Status/etc.) -- pulled out of that grid entirely so a long
+    // company name (routine in this business -- branch accounts like
+    // "Cash_Crusaders_Fichardtpark", or "Smith_Maarsing_Optopmetrists") never has to wrap
+    // inside a cramped ~120pt column and collide with the column next to it. Every field but
+    // the name is optional and simply omitted when blank/absent on that customer.
+    private static function renderCustomerBlockPdf($pdf, $y, $doc) {
+        $name = self::firstValue($doc, ['customer_name', 'name']);
+        // Skip the whole block rather than print an empty gray box -- e.g. a walk-in
+        // disclaimer/consent form signed before any customer record exists yet.
+        if ($name === '') return $y;
+        $addressParts = array_filter([
+            self::firstValue($doc, ['customer_billing_address', 'billing_address']),
+            self::firstValue($doc, ['customer_city', 'city']),
+            self::firstValue($doc, ['customer_postal_code', 'postal_code']),
+            self::firstValue($doc, ['customer_country', 'country']),
+        ], fn($p) => $p !== '');
+        $address = implode(', ', $addressParts);
+
+        $regParts = [];
+        $vat = self::firstValue($doc, ['customer_vat_number', 'vat_number']);
+        $reg = self::firstValue($doc, ['customer_company_registration_number', 'company_registration_number']);
+        if ($vat !== '') $regParts[] = "VAT: $vat";
+        if ($reg !== '') $regParts[] = "Reg: $reg";
+        $regLine = implode('   ', $regParts);
+
+        $pdf->setFillColor(245, 245, 247);
+        $nameLines = explode("\n", wordwrap($name, 70, "\n", true));
+        $addressLines = $address !== '' ? explode("\n", wordwrap($address, 90, "\n", true)) : [];
+        $extraLines = ($regLine !== '' ? 1 : 0) + count($addressLines);
+        $boxHeight = 34 + (count($nameLines) - 1) * 15 + $extraLines * 12;
+        $pdf->rect(40, $y, 515, $boxHeight);
+
+        $pdf->setTextColor(130, 130, 130);
+        $pdf->text(52, $y + 15, 'CUSTOMER', 8, true);
+        $ly = $y + 31;
+        $pdf->setTextColor(20, 20, 20);
+        foreach ($nameLines as $line) {
+            $pdf->text(52, $ly, $line, 13, true);
+            $ly += 15;
+        }
+        $pdf->setTextColor(90, 90, 90);
+        foreach ($addressLines as $line) {
+            $pdf->text(52, $ly, $line, 9);
+            $ly += 12;
+        }
+        if ($regLine !== '') {
+            $pdf->text(52, $ly, $regLine, 9);
+            $ly += 12;
+        }
+        $pdf->setTextColor(0, 0, 0);
+        return $y + $boxHeight + 12;
+    }
+
     // Small-caps gray section title with a thin divider underneath -- "SUBJECT", "DEVICE &
     // JOB DETAILS", "LINE ITEMS", etc. Returns the y to start drawing section content at.
     private static function renderSectionLabelPdf($pdf, $y, $label) {
@@ -428,8 +493,8 @@ HTML;
             [$r, $g, $b] = self::renderHeaderPdf($pdf, 'quote', "$docLabel #{$doc['quote_number']}");
 
             $validUntil = date('Y-m-d', strtotime(($doc['created_at'] ?? 'now') . ' + ' . ($doc['validity_days'] ?? 30) . ' days'));
-            $y = self::renderInfoPanelPdf($pdf, 100, [
-                ['label' => 'Customer', 'value' => $doc['customer_name'] ?? ''],
+            $y = self::renderCustomerBlockPdf($pdf, 100, $doc);
+            $y = self::renderInfoPanelPdf($pdf, $y, [
                 ['label' => 'Date', 'value' => substr((string)($doc['created_at'] ?? ''), 0, 10)],
                 ['label' => 'Valid Until', 'value' => $validUntil],
                 ['label' => 'Option', 'value' => "$optionNumber of $optionCount", 'color' => [217, 119, 6]],
@@ -715,7 +780,6 @@ HTML;
 
         if ($docType === 'invoice') {
             $columns = [
-                ['label' => 'Customer', 'value' => $doc['customer_name'] ?? ''],
                 ['label' => 'Invoice Date', 'value' => $doc['invoice_date'] ?? ''],
                 ['label' => 'Due Date', 'value' => $doc['due_date'] ?? '-'],
                 ['label' => 'Payment Status', 'value' => self::invoiceStatusLabel($doc['status'] ?? ''), 'color' => self::statusColorPdf($doc['status'] ?? '')],
@@ -723,13 +787,13 @@ HTML;
         } else {
             $validUntil = date('Y-m-d', strtotime(($doc['created_at'] ?? 'now') . ' + ' . ($doc['validity_days'] ?? 30) . ' days'));
             $columns = [
-                ['label' => 'Customer', 'value' => $doc['customer_name'] ?? ''],
                 ['label' => 'Date', 'value' => substr((string)($doc['created_at'] ?? ''), 0, 10)],
                 ['label' => 'Valid Until', 'value' => $validUntil],
                 ['label' => 'Status', 'value' => ucfirst(str_replace('_', ' ', $doc['status'] ?? '')), 'color' => self::statusColorPdf($doc['status'] ?? '')],
             ];
         }
-        $y = self::renderInfoPanelPdf($pdf, 100, $columns);
+        $y = self::renderCustomerBlockPdf($pdf, 100, $doc);
+        $y = self::renderInfoPanelPdf($pdf, $y, $columns);
 
         // Independent optional subject line -- own column on quotes/invoices (not the
         // job's Fault Reported text, which already has its own row further down in Device
@@ -1003,8 +1067,8 @@ HTML;
     public static function deliveryNotePdf($note) {
         [$r, $g, $b] = self::renderHeaderPdf($pdf = new SimplePdf(), 'delivery_note', "DELIVERY NOTE #{$note['delivery_note_number']}");
 
-        $y = self::renderInfoPanelPdf($pdf, 100, [
-            ['label' => 'Customer', 'value' => $note['customer_name'] ?? ''],
+        $y = self::renderCustomerBlockPdf($pdf, 100, $note);
+        $y = self::renderInfoPanelPdf($pdf, $y, [
             ['label' => 'Delivery Date', 'value' => $note['delivery_date'] ?? ''],
             ['label' => 'Jobs', 'value' => (string)count((array)$note['jobs'])],
         ]);
@@ -1168,8 +1232,8 @@ HTML;
     public static function statementPdf($customer, $invoices, $totals, $asOf) {
         [$r, $g, $b] = self::renderHeaderPdf($pdf = new SimplePdf(), 'statement', 'STATEMENT OF ACCOUNT');
 
-        $y = self::renderInfoPanelPdf($pdf, 100, [
-            ['label' => 'Customer', 'value' => $customer['name'] ?? ''],
+        $y = self::renderCustomerBlockPdf($pdf, 100, $customer);
+        $y = self::renderInfoPanelPdf($pdf, $y, [
             ['label' => 'As Of', 'value' => $asOf],
             ['label' => 'Outstanding', 'value' => 'R ' . $totals['outstanding'], 'color' => (float)str_replace(',', '', $totals['outstanding']) > 0 ? [220, 38, 38] : [22, 163, 74]],
         ]);
@@ -1262,8 +1326,8 @@ HTML;
     public static function disclaimerPdf($context = [], $daysThreshold = 90, $dailyRate = 15.0) {
         [$r, $g, $b] = self::renderHeaderPdf($pdf = new SimplePdf(), 'disclaimer', 'CUSTOMER DISCLAIMER & CONSENT');
 
-        $y = self::renderInfoPanelPdf($pdf, 100, [
-            ['label' => 'Customer', 'value' => $context['customer_name'] ?? ''],
+        $y = self::renderCustomerBlockPdf($pdf, 100, $context);
+        $y = self::renderInfoPanelPdf($pdf, $y, [
             ['label' => 'Device', 'value' => trim(($context['device_brand'] ?? '') . ' ' . ($context['device_model'] ?? ''))],
             ['label' => 'Job / Stock #', 'value' => $context['job_number'] ?? ($context['stock_code'] ?? '')],
             ['label' => 'Date', 'value' => date('Y-m-d')],
@@ -1763,13 +1827,10 @@ HTML;
         $resultLabel = $result === 'fix' ? 'Fixed' : ($result === 'no-fix' ? 'Not Fixed' : ($result !== '' ? ucfirst(str_replace('-', ' ', $result)) : ''));
         $resultColor = $result === 'fix' ? [22, 163, 74] : ($result === 'no-fix' ? [220, 38, 38] : [100, 100, 100]);
 
-        $infoItems = [
-            ['label' => 'Customer', 'value' => $job['customer_name'] ?? ''],
-        ];
+        $infoItems = [];
         // Stock code is the customer-facing identifier (pawn-shop customers etc. quote it, not
-        // the job number) -- shown right after Customer so it's as prominent on the printed
-        // card as it already is on the Jobs list, not just tucked into the header alongside the
-        // job number.
+        // the job number) -- shown prominently on the printed card as it already is on the Jobs
+        // list, not just tucked into the header alongside the job number.
         if (!empty($job['stock_code'])) {
             $infoItems[] = ['label' => 'Stock Code', 'value' => $job['stock_code']];
         }
@@ -1777,7 +1838,8 @@ HTML;
         if ($resultLabel !== '') {
             $infoItems[] = ['label' => 'Result', 'value' => $resultLabel, 'color' => $resultColor];
         }
-        $y = self::renderInfoPanelPdf($pdf, 100, $infoItems);
+        $y = self::renderCustomerBlockPdf($pdf, 100, $job);
+        $y = self::renderInfoPanelPdf($pdf, $y, $infoItems);
 
         $device = trim(($job['device_brand'] ?? '') . ' ' . ($job['device_model'] ?? ''));
         if (trim(str_replace(['*', ' '], '', $device)) === '') $device = '';
