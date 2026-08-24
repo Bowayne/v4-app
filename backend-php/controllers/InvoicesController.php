@@ -89,6 +89,10 @@ class InvoicesController {
             if (!empty($_GET['customer_id'])) {
                 $where .= " AND i.customer_id = :customer_id";
                 $params[':customer_id'] = (int)$_GET['customer_id'];
+            } else {
+                // General cross-customer list -- keep the demo/mock "Test Customer" account's
+                // invoices out of real staff-facing listings/dashboards.
+                $where .= " AND (c.is_test IS NULL OR c.is_test = 0)";
             }
         }
 

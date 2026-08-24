@@ -146,14 +146,22 @@ class QuotesController {
         $jobId = $_GET['job_id'] ?? null;
 
         $params = [];
+        $customerId = $_GET['customer_id'] ?? null;
         if ($jobId) {
             // Job-scoped lookup (e.g. Job Details page checking for its linked quote) --
             // always show every status for that one job, ignoring the show_all/1-month window
             // which only makes sense for the general quotes list.
             $where = "q.deleted_at IS NULL AND q.job_id = :job_id";
             $params[':job_id'] = $jobId;
+        } elseif ($customerId) {
+            // Explicit single-customer scope (e.g. CustomerDetailPage) -- always show that
+            // customer's own quotes regardless of status/age or the is_test flag below.
+            $where = "q.deleted_at IS NULL AND q.customer_id = :customer_id";
+            $params[':customer_id'] = (int)$customerId;
         } else {
-            $where = "q.deleted_at IS NULL";
+            // General cross-customer list -- keep the demo/mock "Test Customer" account's
+            // quotes out of real staff-facing listings/dashboards.
+            $where = "q.deleted_at IS NULL AND (c.is_test IS NULL OR c.is_test = 0)";
             if (!$showAll) {
                 $where .= " AND q.status != 'converted' AND q.created_at >= DATE_SUB(NOW(), INTERVAL 1 MONTH)";
             }
@@ -677,8 +685,49 @@ class QuotesController {
             // thing visible when scanning the inbox/email.
             $stockCode = $info['stock_code'] ?: '—';
             $subject = "[$decisionUpper] Stock {$stockCode} - Quote {$info['quote_number']} - {$info['customer_name']}";
-            $totalFmt = 'R ' . number_format((float)$info['total_amount'], 2);
+            // total_amount is NULL on a multi-option quote (no option chosen yet -- see
+            // "Awaiting Option Choice" in the staff/portal UI); casting NULL to float used to
+            // silently render "R 0.00" here, which reads as a real R0 quote rather than "no
+            // single total exists". Show the per-option breakdown from line_items_json instead
+            // so staff can see exactly what was offered without opening the quote itself.
+            $totalFmt = $info['total_amount'] === null ? null : 'R ' . number_format((float)$info['total_amount'], 2);
             $statusColor = $decision === 'approved' ? '#16a34a' : '#dc2626';
+
+            $lineItems = [];
+            if (!empty($info['line_items_json'])) {
+                $decoded = json_decode($info['line_items_json'], true);
+                if (is_array($decoded)) $lineItems = $decoded;
+            }
+            $optionGroups = [];
+            foreach ($lineItems as $item) {
+                $optNum = (int)($item['option_number'] ?? 1);
+                $optionGroups[$optNum][] = $item;
+            }
+            ksort($optionGroups);
+            $multiOption = count($optionGroups) > 1;
+            $optionsHtmlRows = '';
+            $optionsTextRows = '';
+            foreach ($optionGroups as $optNum => $items) {
+                $optSubtotal = 0;
+                $itemLines = '';
+                $itemTextLines = '';
+                foreach ($items as $item) {
+                    $desc = htmlspecialchars($item['description'] ?? $item['desc'] ?? '');
+                    $qty = (float)($item['qty'] ?? $item['quantity'] ?? 1);
+                    $rate = (float)($item['rate'] ?? 0);
+                    $amount = $qty * $rate;
+                    $optSubtotal += $amount;
+                    $itemLines .= "<div style='display:flex;justify-content:space-between;padding:2px 0;'><span>{$desc}" . ($qty != 1 ? " x{$qty}" : '') . "</span><span>R " . number_format($amount, 2) . "</span></div>";
+                    $itemTextLines .= "    - {$item['description']}" . ($qty != 1 ? " x{$qty}" : '') . ": R " . number_format($amount, 2) . "\n";
+                }
+                $optLabel = $multiOption ? "Option {$optNum}" : "Repair Offered";
+                $optionsHtmlRows .= "<div style='margin-top:10px;padding:10px;background:#f9fafb;border-radius:6px;'><div style='font-weight:bold;margin-bottom:4px;'>{$optLabel} — R " . number_format($optSubtotal, 2) . "</div>{$itemLines}</div>";
+                $optionsTextRows .= "{$optLabel} (R " . number_format($optSubtotal, 2) . "):\n{$itemTextLines}";
+            }
+            $totalRowHtml = $totalFmt !== null
+                ? "<tr><td style='padding: 6px 0; color: #666;'><strong>Quote Total:</strong></td><td style='padding: 6px 0; font-weight: bold; color: #111827;'>{$totalFmt}</td></tr>"
+                : "<tr><td style='padding: 6px 0; color: #666;'><strong>Quote Total:</strong></td><td style='padding: 6px 0; font-weight: bold; color: #d97706;'>Customer had not chosen an option yet — see repair options below</td></tr>";
+            $totalTextLine = "Quote Total: " . ($totalFmt !== null ? $totalFmt : "no single total -- customer had not chosen an option yet, see options below") . "\n";
             $deviceLine = trim("{$info['device_brand']} {$info['device_model']}") ?: ($info['device_type'] ?: '—');
 
             $reasonRow = ($decision === 'declined' && !empty($reason))
@@ -713,11 +762,15 @@ class QuotesController {
         <tr><td style="padding: 6px 0; color: #666;"><strong>Customer Name:</strong></td><td style="padding: 6px 0;">{$info['customer_name']}</td></tr>
         <tr><td style="padding: 6px 0; color: #666;"><strong>Customer Phone:</strong></td><td style="padding: 6px 0;">{$info['customer_phone']}</td></tr>
         <tr><td style="padding: 6px 0; color: #666;"><strong>Action Performed By:</strong></td><td style="padding: 6px 0;">{$performerName}</td></tr>
-        <tr><td style="padding: 6px 0; color: #666;"><strong>Quote Total:</strong></td><td style="padding: 6px 0; font-weight: bold; color: #111827;">{$totalFmt}</td></tr>
+        {$totalRowHtml}
     </table>
     {$complaintRow}
     {$recommendationRow}
     {$reasonRow}
+    <div style="margin-top: 16px;">
+        <p style="font-weight: bold; margin-bottom: 4px;">Repair Offered:</p>
+        {$optionsHtmlRows}
+    </div>
     <p style="font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 20px;">
         Burn Computers V4 Notification • Direct Mail to bow@burncomputers.co.za
     </p>
@@ -732,10 +785,11 @@ HTML;
                 . "Customer: {$info['customer_name']}\n"
                 . "Phone: {$info['customer_phone']}\n"
                 . "Action By: {$performerName}\n"
-                . "Quote Total: {$totalFmt}\n"
+                . $totalTextLine
                 . (!empty($info['customer_complaint']) ? "Complaint: {$info['customer_complaint']}\n" : "")
                 . (!empty($info['shop_recommendation']) ? "Repair Recommendation: {$info['shop_recommendation']}\n" : "")
-                . ($reason ? "Reason: {$reason}\n" : "");
+                . ($reason ? "Reason: {$reason}\n" : "")
+                . "\nRepair Offered:\n" . $optionsTextRows;
 
             $mailer = new Mailer();
             $mailer->send(['bow@burncomputers.co.za'], $subject, $htmlBody, $textBody);

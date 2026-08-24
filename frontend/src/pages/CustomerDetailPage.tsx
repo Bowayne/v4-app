@@ -325,11 +325,13 @@ export function CustomerDetailPage() {
     [customerId]
   );
   const { data: credits } = useQuery<any[]>(() => apiClient.getCustomerCredits(customerId!), [customerId]);
-  const { data: jobs } = useQuery<any[]>(() => apiClient.getJobs({ show_all: '1', per_page: 200 }), [customerId]);
-  const { data: quotes } = useQuery<any[]>(() => apiClient.getQuotes({ per_page: 200 }), [customerId]);
-  // customer_id now actually filters server-side (fixed 2026-08-11 -- it used to be silently
-  // ignored, so this page relied on the invoice being within the first 200 company-wide active
-  // invoices and then filtering client-side, which would silently drop older ones at scale).
+  // customer_id filters server-side for all three (jobs/quotes matched invoices' 2026-08-11 fix
+  // on 2026-08-24, when this page relied on fetching the company-wide list and filtering
+  // client-side, which would've silently dropped this customer's own records at scale -- and,
+  // since the general jobs/quotes lists now exclude the demo "Test Customer" account by
+  // default, would've shown that customer's own detail page as having zero jobs/quotes).
+  const { data: jobs } = useQuery<any[]>(() => apiClient.getJobs({ customer_id: customerId, show_all: '1', per_page: 200 }), [customerId]);
+  const { data: quotes } = useQuery<any[]>(() => apiClient.getQuotes({ customer_id: customerId, per_page: 200 }), [customerId]);
   const { data: invoices } = useQuery<any[]>(() => apiClient.getInvoices({ customer_id: customerId, per_page: 200 }), [customerId]);
   const { data: priceLists } = useQuery<any[]>(() => apiClient.getPriceLists());
   const { data: allCustomers } = useQuery<any[]>(() => apiClient.getCustomers({ per_page: 500 }));
@@ -608,6 +610,12 @@ export function CustomerDetailPage() {
         <DocumentsSection customerId={customerId!} jobs={customerJobs} />
 
         <CustomerHistorySection customerId={customerId!} />
+
+        <div>
+          <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
+            Back to Customers
+          </Button>
+        </div>
       </div>
     </Layout>
   );

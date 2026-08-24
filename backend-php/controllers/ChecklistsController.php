@@ -68,9 +68,19 @@ class ChecklistsController {
 
         $where = "cl.deleted_at IS NULL";
         $params = [];
+        $customerId = $_GET['customer_id'] ?? null;
         if ($jobId) {
             $where .= " AND cl.job_id = :job_id";
             $params[':job_id'] = $jobId;
+        } elseif ($customerId) {
+            // Explicit single-customer scope -- always show that customer's own checklists
+            // regardless of the is_test flag below.
+            $where .= " AND cl.customer_id = :customer_id";
+            $params[':customer_id'] = (int)$customerId;
+        } else {
+            // General cross-customer list -- keep the demo/mock "Test Customer" account's
+            // checklists out of real staff-facing listings.
+            $where .= " AND (c.is_test IS NULL OR c.is_test = 0)";
         }
 
         if (requireResourceAllowed($this->currentUser, 'checklists', 'view') === 'own') {

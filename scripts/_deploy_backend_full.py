@@ -8,7 +8,7 @@ REMOTE_ROOT = "/public_html/api/v4"
 
 # Temp one-off migration/fix scripts that live in backend-php/ during development but were
 # never meant to be deployed (or already deleted remotely after use).
-SKIP_FILES = {"_bulk_intake_to_returned.php", "_migrate_supplemental.php", "_lookup_cash_crusaders.php", "_fix_checklist_066_061.php", "_setup_cash_crusaders_pricelist.php", "_migrate_accounting_tables.php", "_migrate_accounting_v2.php", "_migrate_accounting_v2_reset_imports.php", "_migrate_accounting_v2_cleanup_test_import.php", "_migrate_accounting_v2_transfer_direction.php", "_migrate_onedrive_documents.php", "_migrate_task_job_link.php", "_migrate_accounting_v4_dedupe_whitespace.php"}
+SKIP_FILES = {"_bulk_intake_to_returned.php", "_migrate_supplemental.php", "_lookup_cash_crusaders.php", "_fix_checklist_066_061.php", "_setup_cash_crusaders_pricelist.php", "_migrate_accounting_tables.php", "_migrate_accounting_v2.php", "_migrate_accounting_v2_reset_imports.php", "_migrate_accounting_v2_cleanup_test_import.php", "_migrate_accounting_v2_transfer_direction.php", "_migrate_onedrive_documents.php", "_migrate_task_job_link.php", "_migrate_accounting_v4_dedupe_whitespace.php", "_migrate_customer_is_test_flag.php"}
 SKIP_DIRS = {"models"}  # not used by index.php routing; avoid uploading dead code paths
 
 with open(CREDS_FILE, encoding="utf-8-sig") as f:

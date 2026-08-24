@@ -99,16 +99,30 @@ class ReportsController {
     }
 
     private function dashboard() {
-        $stmt = $this->pdo->query('SELECT COUNT(*) as total FROM customers WHERE deleted_at IS NULL');
+        // Excludes the demo/mock "Test Customer" account (customers.is_test) from every figure
+        // here, same as the Jobs/Quotes/Invoices/Checklists list endpoints.
+        $stmt = $this->pdo->query('SELECT COUNT(*) as total FROM customers WHERE deleted_at IS NULL AND (is_test IS NULL OR is_test = 0)');
         $totalCustomers = $stmt->fetch()['total'];
 
-        $stmt = $this->pdo->query('SELECT COUNT(*) as total FROM jobs WHERE deleted_at IS NULL');
+        $stmt = $this->pdo->query('
+            SELECT COUNT(*) as total FROM jobs j
+            LEFT JOIN customers c ON j.customer_id = c.id
+            WHERE j.deleted_at IS NULL AND (c.is_test IS NULL OR c.is_test = 0)
+        ');
         $totalJobs = $stmt->fetch()['total'];
 
-        $stmt = $this->pdo->query('SELECT COUNT(*) as total FROM invoices WHERE status = \'paid\' AND deleted_at IS NULL');
+        $stmt = $this->pdo->query('
+            SELECT COUNT(*) as total FROM invoices i
+            LEFT JOIN customers c ON i.customer_id = c.id
+            WHERE i.status = \'paid\' AND i.deleted_at IS NULL AND (c.is_test IS NULL OR c.is_test = 0)
+        ');
         $paidInvoices = $stmt->fetch()['total'];
 
-        $stmt = $this->pdo->query('SELECT SUM(total_amount) as total FROM invoices WHERE status = \'paid\' AND deleted_at IS NULL');
+        $stmt = $this->pdo->query('
+            SELECT SUM(i.total_amount) as total FROM invoices i
+            LEFT JOIN customers c ON i.customer_id = c.id
+            WHERE i.status = \'paid\' AND i.deleted_at IS NULL AND (c.is_test IS NULL OR c.is_test = 0)
+        ');
         $revenue = $stmt->fetch()['total'] ?? 0;
 
         echo Response::success([
@@ -125,13 +139,15 @@ class ReportsController {
 
         $stmt = $this->pdo->prepare('
             SELECT
-                SUM(total_amount) as revenue,
+                SUM(i.total_amount) as revenue,
                 COUNT(*) as invoice_count
-            FROM invoices
-            WHERE MONTH(invoice_date) = ?
-            AND YEAR(invoice_date) = ?
-            AND status = \'paid\'
-            AND deleted_at IS NULL
+            FROM invoices i
+            LEFT JOIN customers c ON i.customer_id = c.id
+            WHERE MONTH(i.invoice_date) = ?
+            AND YEAR(i.invoice_date) = ?
+            AND i.status = \'paid\'
+            AND i.deleted_at IS NULL
+            AND (c.is_test IS NULL OR c.is_test = 0)
         ');
         $stmt->execute([$month, $year]);
         $result = $stmt->fetch();
@@ -141,10 +157,11 @@ class ReportsController {
 
     private function jobs() {
         $stmt = $this->pdo->query('
-            SELECT status, COUNT(*) as count
-            FROM jobs
-            WHERE deleted_at IS NULL
-            GROUP BY status
+            SELECT j.status, COUNT(*) as count
+            FROM jobs j
+            LEFT JOIN customers c ON j.customer_id = c.id
+            WHERE j.deleted_at IS NULL AND (c.is_test IS NULL OR c.is_test = 0)
+            GROUP BY j.status
         ');
         $results = $stmt->fetchAll();
 

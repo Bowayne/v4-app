@@ -109,6 +109,20 @@ class JobsController {
 
         $where = "j.deleted_at IS NULL";
         $params = [];
+
+        $customerId = $_GET['customer_id'] ?? null;
+        if ($customerId) {
+            // Explicit single-customer scope (e.g. CustomerDetailPage) -- always show that
+            // customer's own jobs regardless of the is_test flag below, same precedent as the
+            // job_id/customer_id branches in InvoicesController/QuotesController.
+            $where .= " AND j.customer_id = :customer_id";
+            $params[':customer_id'] = (int)$customerId;
+        } else {
+            // General cross-customer list -- keep the demo/mock "Test Customer" account's jobs
+            // out of real staff-facing listings/dashboards.
+            $where .= " AND (c.is_test IS NULL OR c.is_test = 0)";
+        }
+
         if ($statusFilter) {
             $where .= " AND j.status = :status";
             $params[':status'] = $statusFilter;
