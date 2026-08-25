@@ -106,6 +106,7 @@ export function JobsListPage() {
           job.stock_code?.toLowerCase().includes(term) ||
           job.customer_name?.toLowerCase().includes(term) ||
           job.customer_phone?.toLowerCase().includes(term) ||
+          job.device_type?.toLowerCase().includes(term) ||
           job.device_brand?.toLowerCase().includes(term) ||
           job.device_model?.toLowerCase().includes(term) ||
           job.device_serial_number?.toLowerCase().includes(term) ||
@@ -265,6 +266,7 @@ export function JobsListPage() {
                     <p className="font-semibold truncate">{job.customer_name}</p>
                     <p className="text-xs text-gray-600 uppercase mt-1.5">Device</p>
                     <p className="font-semibold truncate">
+                      {job.device_type && <span className="text-gray-500 font-normal">{job.device_type} · </span>}
                       {job.device_brand} {job.device_model}
                     </p>
                     <p className="text-sm text-gray-600 truncate">{job.device_serial_number}</p>
