@@ -24,8 +24,8 @@ android {
         // Note 20 Ultra shipped with Android 10 (API 29) and updates to Android 13 (API 33).
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.3.1"
+        versionCode = 6
+        versionName = "0.4.0"
     }
 
     signingConfigs {

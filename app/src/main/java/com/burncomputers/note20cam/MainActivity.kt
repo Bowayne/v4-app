@@ -46,6 +46,7 @@ import androidx.camera.core.DynamicRange
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -86,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val ai by lazy { AiZoom(applicationContext) }
+    private val zoomEnhancer by lazy { ZoomEnhancer(applicationContext, ai) }
 
     // Camera objects
     private var provider: ProcessCameraProvider? = null
@@ -100,7 +102,7 @@ class MainActivity : AppCompatActivity() {
     private var photoLevel = Level.HIGH
     private var videoLevel = Level.HIGH
     private var flashMode = ImageCapture.FLASH_MODE_OFF
-    private var aiZoom = false
+    private var aiZoom = true
     private var useBack = true
     private var torchOn = false
     private lateinit var dest: Storage.Destination
@@ -215,7 +217,7 @@ class MainActivity : AppCompatActivity() {
         photoLevel = Level.valueOf(prefs.getString("photoLevel", Level.HIGH.name)!!)
         videoLevel = Level.valueOf(prefs.getString("videoLevel", Level.HIGH.name)!!)
         flashMode = prefs.getInt("flash", ImageCapture.FLASH_MODE_OFF)
-        aiZoom = prefs.getBoolean("aiZoom2", false)
+        aiZoom = prefs.getBoolean("aiZoom3", true)
         dest = Storage.load(prefs, this)
     }
 
@@ -225,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             .putString("photoLevel", photoLevel.name)
             .putString("videoLevel", videoLevel.name)
             .putInt("flash", flashMode)
-            .putBoolean("aiZoom2", aiZoom)
+            .putBoolean("aiZoom3", aiZoom)
             .apply()
     }
 
@@ -246,7 +248,7 @@ class MainActivity : AppCompatActivity() {
             updateModeUi()
             updateZoomInfo()
             toast(
-                if (aiZoom) "AI ON: photos with 1.3×–4× digital zoom also get a sharpened AI copy (_AI)"
+                if (aiZoom) "AI ON: zoomed photos get a multi-frame + AI copy (_AI)"
                 else "AI ZOOM OFF"
             )
         }
@@ -479,12 +481,12 @@ class MainActivity : AppCompatActivity() {
         val digital = (total / optical).coerceAtLeast(1f)
         lastDigitalZoom = digital
 
-        val aiActive = aiZoom && mode == Mode.PHOTO && digital >= AiZoom.MIN_DIGITAL_ZOOM && digital <= AiZoom.MAX_DIGITAL_ZOOM
+        val aiActive = aiZoom && mode == Mode.PHOTO && digital >= AiZoom.MIN_DIGITAL_ZOOM 
         val text = StringBuilder("${fmtZoom(total)} · $lensName")
         when {
             digital < 1.05f -> text.append(" · optical")
-            aiActive -> text.append(" · digital ×%.1f + AI".format(digital))
-            else -> text.append(" · digital ×%.1f".format(digital))
+            aiActive -> text.append(" · digital ×%.1f · multi-frame + AI".format(digital))
+            else -> text.append((if (mode == Mode.PHOTO) " · digital ×%.1f · multi-frame" else " · digital ×%.1f").format(digital))
         }
         b.zoomInfo.text = text
         b.zoomInfo.setBackgroundResource(if (aiActive) R.drawable.bg_ai_chip else R.drawable.bg_pill)
@@ -508,7 +510,7 @@ class MainActivity : AppCompatActivity() {
         if (useBack) stops.addAll(backSetup.opticalStops())
         stops.add(1f)
         if (minZ < 0.95f) stops.add(LensSetup.roundStop(minZ))
-        listOf(2f, 10f, 20f, 30f, 50f, 100f).forEach { stops.add(it) }
+        listOf(2f, 3f, 4f, 6f, 8f, 10f, 15f, 20f, 30f, 50f, 100f).forEach { stops.add(it) }
         val usable = stops.filter { it >= minZ - 0.01f && it <= maxZ + 0.01f }
 
         b.zoomRow.removeAllViews()
@@ -630,61 +632,111 @@ class MainActivity : AppCompatActivity() {
             ).build()
         }
         val digital = lastDigitalZoom
-        val wantAi = aiZoom && digital >= AiZoom.MIN_DIGITAL_ZOOM && digital <= AiZoom.MAX_DIGITAL_ZOOM
+        // Zoomed shot: grab a short burst for multi-frame zoom (+ AI), processed in the background.
+        // If too much work is already queued, just save the normal photo so shooting never waits.
+        val boost = digital >= AiZoom.MIN_DIGITAL_ZOOM && aiJobs < 3
+        val job = if (boost) ZoomJob(name, digital, aiZoom, d, ZoomEnhancer.BURST - 1) else null
 
         b.captureFlash.alpha = 0.8f
         b.captureFlash.animate().alpha(0f).setDuration(250).start()
-        b.shutter.isEnabled = false
+        // The shutter is never locked: every press is queued by the camera and saved in the background.
 
         ic.takePicture(opts, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                 try { stream?.close() } catch (ignored: Exception) {}
-                b.shutter.isEnabled = true
-                val uri = output.savedUri ?: docUri ?: return
+                val uri = output.savedUri ?: docUri
+                if (uri == null) { job?.cancelled = true; return }
                 setLastMedia(uri)
-                if (wantAi) runAiZoom(uri, digital, name)
+                job?.let { it.original = uri; maybeStartZoomJob(it) }
             }
 
             override fun onError(e: ImageCaptureException) {
                 try { stream?.close() } catch (ignored: Exception) {}
                 docUri?.let { deleteDoc(it) }
-                b.shutter.isEnabled = true
+                job?.cancelled = true
                 Log.e(TAG, "Photo failed", e)
                 toast("Photo failed: ${e.message}")
             }
         })
+
+        // Extra frames for the merge, captured straight after the original (kept in memory only).
+        if (job != null) {
+            showAiStatus("Hold still…")
+            repeat(job.remaining) {
+                ic.takePicture(ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        try {
+                            val buf = image.planes[0].buffer
+                            val bytes = ByteArray(buf.remaining())
+                            buf.get(bytes)
+                            job.frames.add(bytes)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "burst frame failed", e)
+                        } finally {
+                            image.close()
+                        }
+                        job.remaining--
+                        maybeStartZoomJob(job)
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        job.remaining--
+                        maybeStartZoomJob(job)
+                    }
+                })
+            }
+        }
+    }
+
+    /** One zoomed shot waiting for its burst frames. Only touched on the main thread. */
+    private class ZoomJob(
+        val name: String,
+        val digital: Float,
+        val useAi: Boolean,
+        val dest: Storage.Destination,
+        var remaining: Int,
+    ) {
+        val frames = mutableListOf<ByteArray>()
+        var original: Uri? = null
+        var cancelled = false
+        var started = false
     }
 
     private fun deleteDoc(uri: Uri) {
         try { DocumentsContract.deleteDocument(contentResolver, uri) } catch (ignored: Exception) {}
     }
 
-    private fun runAiZoom(uri: Uri, digital: Float, name: String) {
+    /** Starts background processing once the original is saved and all burst frames are in. */
+    private fun maybeStartZoomJob(job: ZoomJob) {
+        if (job.started || job.cancelled || job.remaining > 0) return
+        val original = job.original ?: return
+        job.started = true
         aiJobs++
-        showAiStatus("AI ZOOM queued…")
+        showAiStatus(if (aiJobs > 1) "Enhancing zoom… ($aiJobs in queue)" else "Enhancing zoom…")
         aiExecutor.execute {
             val start = SystemClock.elapsedRealtime()
-            var lastPct = -1
+            var last = ""
             val result = try {
-                ai.enhanceSavedPhoto(uri, digital, dest, "${name}_AI.jpg") { p ->
-                    val pct = (p * 100).toInt()
-                    if (pct != lastPct) {
-                        lastPct = pct
-                        runOnUiThread { showAiStatus("AI ZOOM $pct% · ${ai.engine}") }
+                zoomEnhancer.process(original, job.frames, job.digital, job.useAi, job.dest, job.name) { msg ->
+                    if (msg != last) {
+                        last = msg
+                        runOnUiThread { showAiStatus(if (aiJobs > 1) "$msg ($aiJobs in queue)" else msg) }
                     }
                 }
             } catch (t: Throwable) {
-                Log.e(TAG, "AI zoom failed", t)
+                Log.e(TAG, "zoom enhance failed", t)
                 null
             }
+            job.frames.clear()
             val secs = (SystemClock.elapsedRealtime() - start) / 1000
             runOnUiThread {
                 aiJobs--
-                if (result != null) {
-                    setLastMedia(result)
-                    toast("AI photo saved (${secs}s on ${ai.engine})")
+                if (result?.uri != null) {
+                    setLastMedia(result.uri)
+                    val what = if (result.usedAi) "multi-frame + AI" else "multi-frame"
+                    toast("Zoom photo saved: $what, ${result.framesUsed} frames, ${secs}s")
                 } else {
-                    toast("AI ZOOM failed – the normal photo is saved")
+                    toast("Zoom enhance failed – the normal photo is saved")
                 }
                 if (aiJobs == 0) b.aiStatus.visibility = View.GONE
             }
