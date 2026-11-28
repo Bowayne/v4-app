@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <!-- Photo mode = white/gold, Video mode = red. Used everywhere so the mode is never ambiguous. -->
+    <color name="photo">#FFFFFFFF</color>
+    <color name="photo_accent">#FFFFC93C</color>
+    <color name="video">#FFFF3B30</color>
+    <color name="ai">#FF7C5CFF</color>
+    <color name="scrim">#99000000</color>
+    <color name="scrim_strong">#CC000000</color>
+    <color name="muted">#FFB0B0B0</color>
+</resources>

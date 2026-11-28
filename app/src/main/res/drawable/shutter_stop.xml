@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RECORDING: red square = press to stop -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><stroke android:width="5dp" android:color="@color/video"/><solid android:color="#33FF3B30"/></shape></item>
+    <item android:left="27dp" android:top="27dp" android:right="27dp" android:bottom="27dp"><shape android:shape="rectangle"><corners android:radius="6dp"/><solid android:color="@color/video"/></shape></item>
+</layer-list>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Note20 Cam</string>
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_video">VIDEO</string>
+    <string name="ai_zoom">AI ZOOM</string>
+    <string name="shutter">Shutter</string>
+    <string name="flip">Switch camera</string>
+    <string name="gallery">Last capture</string>
+    <string name="flash">Flash</string>
+    <string name="folder">Save location</string>
+    <string name="info">Camera info</string>
+    <string name="need_camera">Camera permission is needed to use this app.</string>
+</resources>
