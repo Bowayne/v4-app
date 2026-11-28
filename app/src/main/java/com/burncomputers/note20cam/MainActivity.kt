@@ -182,6 +182,9 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         orientationListener?.disable()
         if (recording != null) stopRecording()
+        // The camera closes when the app leaves the screen, so the light goes off too.
+        torchOn = false
+        updateModeUi()
     }
 
     override fun onDestroy() {
@@ -231,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         b.modeVideo.setOnClickListener { setMode(Mode.VIDEO) }
         b.btnFlip.setOnClickListener { flipCamera() }
         b.btnFlash.setOnClickListener { onFlashButton() }
+        b.btnTorch.setOnClickListener { toggleTorch() }
         b.btnInfo.setOnClickListener { showInfo() }
         b.btnFolder.setOnClickListener { showFolderPicker() }
         b.btnAi.setOnClickListener {
@@ -348,7 +352,11 @@ class MainActivity : AppCompatActivity() {
 
         zoomLive?.removeObservers(this)
         zoomLive = camera?.cameraInfo?.zoomState?.also { live -> live.observe(this) { onZoomState(it) } }
-        if (mode == Mode.VIDEO && torchOn) camera?.cameraControl?.enableTorch(true)
+        // Keep the flashlight on across mode changes and lens switches (if this camera has a light).
+        if (torchOn) {
+            if (camera?.cameraInfo?.hasFlashUnit() == true) camera?.cameraControl?.enableTorch(true)
+            else torchOn = false
+        }
 
         applyZoom(totalZoom, allowLensSwitch = false)
         updateModeUi()
@@ -468,10 +476,10 @@ class MainActivity : AppCompatActivity() {
         lastDigitalZoom = digital
 
         val aiActive = aiZoom && mode == Mode.PHOTO && digital >= AiZoom.MIN_DIGITAL_ZOOM
-        val text = StringBuilder("${fmtZoom(total)} · $lensName lens")
+        val text = StringBuilder("${fmtZoom(total)} · $lensName")
         when {
-            digital < 1.05f -> text.append(" · optical (sharpest)")
-            aiActive -> text.append(" · digital ×%.1f · AI will sharpen".format(digital))
+            digital < 1.05f -> text.append(" · optical")
+            aiActive -> text.append(" · digital ×%.1f + AI".format(digital))
             else -> text.append(" · digital ×%.1f".format(digital))
         }
         b.zoomInfo.text = text
@@ -544,7 +552,6 @@ class MainActivity : AppCompatActivity() {
     private fun setMode(m: Mode) {
         if (m == mode || recording != null) return
         mode = m
-        torchOn = false
         savePrefs()
         if (m == Mode.VIDEO && !has(Manifest.permission.RECORD_AUDIO)) audioLauncher.launch(Manifest.permission.RECORD_AUDIO)
         bindCamera()
@@ -572,10 +579,19 @@ class MainActivity : AppCompatActivity() {
                 ImageCapture.FLASH_MODE_ON -> "Flash: ON"
                 else -> "Flash: OFF"
             })
-        } else {
-            torchOn = !torchOn
-            camera?.cameraControl?.enableTorch(torchOn)
         }
+        updateModeUi()
+    }
+
+    /** Flashlight: stays on until switched off. Works in PHOTO and VIDEO, even while recording. */
+    private fun toggleTorch() {
+        val cam = camera ?: return
+        if (!cam.cameraInfo.hasFlashUnit()) {
+            toast("This camera has no flashlight (switch to the back camera)")
+            return
+        }
+        torchOn = !torchOn
+        cam.cameraControl.enableTorch(torchOn)
         updateModeUi()
     }
 
@@ -811,10 +827,14 @@ class MainActivity : AppCompatActivity() {
             b.btnFlash.imageTintList = ColorStateList.valueOf(
                 if (flashMode == ImageCapture.FLASH_MODE_OFF) Color.WHITE else getColor(R.color.photo_accent)
             )
-        } else {
-            b.btnFlash.setImageResource(R.drawable.ic_torch)
-            b.btnFlash.imageTintList = ColorStateList.valueOf(if (torchOn) getColor(R.color.photo_accent) else Color.WHITE)
         }
+        // Photo flash only fires when a photo is taken, so it's hidden in VIDEO mode.
+        b.btnFlash.visibility = if (photo) View.VISIBLE else View.GONE
+
+        // Flashlight button: yellow and filled when ON, so it's obvious at a glance.
+        b.btnTorch.setBackgroundResource(if (torchOn) R.drawable.bg_round_button_on else R.drawable.bg_round_button)
+        b.btnTorch.imageTintList = ColorStateList.valueOf(if (torchOn) Color.BLACK else Color.WHITE)
+        b.btnTorch.contentDescription = if (torchOn) "Flashlight on – tap to turn off" else "Flashlight off – tap to turn on"
 
         // AI toggle (photo only)
         b.btnAi.visibility = if (photo) View.VISIBLE else View.GONE

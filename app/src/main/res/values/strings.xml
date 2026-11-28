@@ -8,6 +8,7 @@
     <string name="flip">Switch camera</string>
     <string name="gallery">Last capture</string>
     <string name="flash">Flash</string>
+    <string name="torch">Flashlight</string>
     <string name="folder">Save location</string>
     <string name="info">Camera info</string>
     <string name="need_camera">Camera permission is needed to use this app.</string>

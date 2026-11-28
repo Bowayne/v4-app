@@ -58,6 +58,17 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_flash_off" />
 
+        <ImageButton
+            android:id="@+id/btnTorch"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_round_button"
+            android:contentDescription="@string/torch"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_torch" />
+
         <!-- Mode badge: big, coloured, icon + text. Always says PHOTO or VIDEO. -->
         <TextView
             android:id="@+id/modeBadge"
@@ -79,20 +90,6 @@
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/btnAi"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_pill"
-            android:drawablePadding="4dp"
-            android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:text="@string/ai_zoom"
-            android:textColor="@color/white"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:drawableStartCompat="@drawable/ic_ai" />
 
         <ImageButton
             android:id="@+id/btnFolder"
@@ -167,18 +164,43 @@
         android:paddingBottom="20dp">
 
         <!-- Which lens is in use + how much of the zoom is optical vs digital -->
-        <TextView
-            android:id="@+id/zoomInfo"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/bg_pill"
-            android:paddingStart="12dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp"
-            android:textColor="@color/white"
-            android:textSize="13sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnAi"
+                android:layout_width="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_pill"
+                android:drawablePadding="4dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/ai_zoom"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:drawableStartCompat="@drawable/ic_ai" />
+
+            <TextView
+                android:id="@+id/zoomInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="4dp"
+                android:textColor="@color/white"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <!-- Zoom stops (filled in from the real lenses at runtime) -->
         <HorizontalScrollView
