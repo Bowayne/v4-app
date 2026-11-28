@@ -248,8 +248,8 @@ class MainActivity : AppCompatActivity() {
             updateModeUi()
             updateZoomInfo()
             toast(
-                if (aiZoom) "AI ON: zoomed photos get a multi-frame + AI copy (_AI)"
-                else "AI ZOOM OFF"
+                if (aiZoom) "Multi-shot AI zoom ON: zoomed photos take ${ZoomEnhancer.BURST} shots, merge them and AI-sharpen (_AI copy)"
+                else "AI OFF: zoomed photos still use multi-shot zoom (_MF copy)"
             )
         }
         b.thumbnail.setOnClickListener { openLastMedia() }
@@ -485,8 +485,8 @@ class MainActivity : AppCompatActivity() {
         val text = StringBuilder("${fmtZoom(total)} · $lensName")
         when {
             digital < 1.05f -> text.append(" · optical")
-            aiActive -> text.append(" · digital ×%.1f · multi-frame + AI".format(digital))
-            else -> text.append((if (mode == Mode.PHOTO) " · digital ×%.1f · multi-frame" else " · digital ×%.1f").format(digital))
+            aiActive -> text.append(" · digital ×%.1f · multi-shot AI zoom".format(digital))
+            else -> text.append((if (mode == Mode.PHOTO) " · digital ×%.1f · multi-shot zoom" else " · digital ×%.1f").format(digital))
         }
         b.zoomInfo.text = text
         b.zoomInfo.setBackgroundResource(if (aiActive) R.drawable.bg_ai_chip else R.drawable.bg_pill)
@@ -661,7 +661,7 @@ class MainActivity : AppCompatActivity() {
 
         // Extra frames for the merge, captured straight after the original (kept in memory only).
         if (job != null) {
-            showAiStatus("Hold still…")
+            showAiStatus("Hold still… taking ${ZoomEnhancer.BURST} shots")
             repeat(job.remaining) {
                 ic.takePicture(ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
@@ -712,7 +712,7 @@ class MainActivity : AppCompatActivity() {
         val original = job.original ?: return
         job.started = true
         aiJobs++
-        showAiStatus(if (aiJobs > 1) "Enhancing zoom… ($aiJobs in queue)" else "Enhancing zoom…")
+        showAiStatus(if (aiJobs > 1) "Multi-shot AI zoom… ($aiJobs in queue)" else "Multi-shot AI zoom…")
         aiExecutor.execute {
             val start = SystemClock.elapsedRealtime()
             var last = ""
@@ -733,8 +733,8 @@ class MainActivity : AppCompatActivity() {
                 aiJobs--
                 if (result?.uri != null) {
                     setLastMedia(result.uri)
-                    val what = if (result.usedAi) "multi-frame + AI" else "multi-frame"
-                    toast("Zoom photo saved: $what, ${result.framesUsed} frames, ${secs}s")
+                    val what = if (result.usedAi) "multi-shot AI zoom" else "multi-shot zoom"
+                    toast("Saved $what: ${result.framesUsed} of ${ZoomEnhancer.BURST} shots used, ${secs}s")
                 } else {
                     toast("Zoom enhance failed – the normal photo is saved")
                 }

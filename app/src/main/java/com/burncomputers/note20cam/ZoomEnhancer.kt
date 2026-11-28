@@ -66,7 +66,7 @@ class ZoomEnhancer(private val context: Context, private val ai: AiZoom) {
             return scaled
         }
 
-        status("Merging frames…")
+        status("Merging shots…")
         val frames = mutableListOf<Bitmap>()
         decodeScaled { resolver.openInputStream(original) }?.let { frames.add(it) }
         for (jpeg in extraJpegs) {
@@ -76,7 +76,7 @@ class ZoomEnhancer(private val context: Context, private val ai: AiZoom) {
         }
         if (frames.isEmpty()) return Result(null, 0, false)
 
-        var image = MultiFrame.merge(frames) { p -> status("Merging ${frames.size} frames… ${(p * 100).toInt()}%") }
+        var image = MultiFrame.merge(frames) { p -> status("Merging ${frames.size} shots… ${(p * 100).toInt()}%") }
         val used = MultiFrame.lastUsedFrames
         frames.forEach { it.recycle() }
 
