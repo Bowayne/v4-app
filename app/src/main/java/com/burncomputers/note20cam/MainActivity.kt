@@ -100,7 +100,7 @@ class MainActivity : AppCompatActivity() {
     private var photoLevel = Level.HIGH
     private var videoLevel = Level.HIGH
     private var flashMode = ImageCapture.FLASH_MODE_OFF
-    private var aiZoom = true
+    private var aiZoom = false
     private var useBack = true
     private var torchOn = false
     private lateinit var dest: Storage.Destination
@@ -215,7 +215,7 @@ class MainActivity : AppCompatActivity() {
         photoLevel = Level.valueOf(prefs.getString("photoLevel", Level.HIGH.name)!!)
         videoLevel = Level.valueOf(prefs.getString("videoLevel", Level.HIGH.name)!!)
         flashMode = prefs.getInt("flash", ImageCapture.FLASH_MODE_OFF)
-        aiZoom = prefs.getBoolean("aiZoom", true)
+        aiZoom = prefs.getBoolean("aiZoom2", false)
         dest = Storage.load(prefs, this)
     }
 
@@ -225,7 +225,7 @@ class MainActivity : AppCompatActivity() {
             .putString("photoLevel", photoLevel.name)
             .putString("videoLevel", videoLevel.name)
             .putInt("flash", flashMode)
-            .putBoolean("aiZoom", aiZoom)
+            .putBoolean("aiZoom2", aiZoom)
             .apply()
     }
 
@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
             updateModeUi()
             updateZoomInfo()
             toast(
-                if (aiZoom) "AI ZOOM ON: photos zoomed past a real lens also get a sharper AI copy (_AI)"
+                if (aiZoom) "AI ON: photos with 1.3×–4× digital zoom also get a sharpened AI copy (_AI)"
                 else "AI ZOOM OFF"
             )
         }
@@ -263,6 +263,7 @@ class MainActivity : AppCompatActivity() {
             if (mode == Mode.PHOTO) photoLevel = lvl else videoLevel = lvl
             savePrefs()
             bindCamera()
+            toast(if (mode == Mode.PHOTO) Presets.photo(lvl).summary else Presets.video(lvl).summary)
         }
 
         // Pinch = zoom, tap = focus.
@@ -478,7 +479,7 @@ class MainActivity : AppCompatActivity() {
         val digital = (total / optical).coerceAtLeast(1f)
         lastDigitalZoom = digital
 
-        val aiActive = aiZoom && mode == Mode.PHOTO && digital >= AiZoom.MIN_DIGITAL_ZOOM
+        val aiActive = aiZoom && mode == Mode.PHOTO && digital >= AiZoom.MIN_DIGITAL_ZOOM && digital <= AiZoom.MAX_DIGITAL_ZOOM
         val text = StringBuilder("${fmtZoom(total)} · $lensName")
         when {
             digital < 1.05f -> text.append(" · optical")
@@ -511,21 +512,21 @@ class MainActivity : AppCompatActivity() {
         val usable = stops.filter { it >= minZ - 0.01f && it <= maxZ + 0.01f }
 
         b.zoomRow.removeAllViews()
-        val pad = dp(14)
+        val pad = dp(10)
         usable.forEach { stop ->
             val tv = TextView(this).apply {
                 text = fmtZoom(stop)
                 tag = stop
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(pad, dp(8), pad, dp(8))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(pad, dp(5), pad, dp(5))
                 setBackgroundResource(R.drawable.bg_pill)
                 setOnClickListener { applyZoom(stop, allowLensSwitch = true) }
             }
             b.zoomRow.addView(tv, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(4); marginEnd = dp(4) })
+            ).apply { marginStart = dp(3); marginEnd = dp(3) })
         }
         updateZoomInfo()
     }
@@ -629,7 +630,7 @@ class MainActivity : AppCompatActivity() {
             ).build()
         }
         val digital = lastDigitalZoom
-        val wantAi = aiZoom && digital >= AiZoom.MIN_DIGITAL_ZOOM
+        val wantAi = aiZoom && digital >= AiZoom.MIN_DIGITAL_ZOOM && digital <= AiZoom.MAX_DIGITAL_ZOOM
 
         b.captureFlash.alpha = 0.8f
         b.captureFlash.animate().alpha(0f).setDuration(250).start()
@@ -862,7 +863,7 @@ class MainActivity : AppCompatActivity() {
         b.modeBadge.setTextColor(if (photo) Color.BLACK else Color.WHITE)
         val icon = ContextCompat.getDrawable(this, if (photo) R.drawable.ic_photo else R.drawable.ic_video)?.mutate()
         icon?.setTint(if (photo) Color.BLACK else Color.WHITE)
-        icon?.setBounds(0, 0, dp(20), dp(20))
+        icon?.setBounds(0, 0, dp(13), dp(13))
         b.modeBadge.setCompoundDrawablesRelative(icon, null, null, null)
         updateDescription()
     }
@@ -1014,12 +1015,19 @@ class MainActivity : AppCompatActivity() {
     private fun showMenu() {
         val items = arrayOf(
             "Check for updates   (installed: v${BuildConfig.VERSION_NAME})",
+            "Save location: ${dest.label}",
             "Camera info report",
         )
         MaterialAlertDialogBuilder(this)
             .setIcon(R.mipmap.ic_launcher)
             .setTitle("Note20 Cam v${BuildConfig.VERSION_NAME}")
-            .setItems(items) { _, which -> if (which == 0) checkForUpdates() else showInfo() }
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> checkForUpdates()
+                    1 -> showFolderPicker()
+                    else -> showInfo()
+                }
+            }
             .setNegativeButton("Close", null)
             .show()
     }

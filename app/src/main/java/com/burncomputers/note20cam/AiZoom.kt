@@ -43,6 +43,8 @@ class AiZoom(private val context: Context) : Closeable {
         const val MAX_INPUT_PIXELS = 750_000
         /** Only enhance when at least this much of the zoom is digital. */
         const val MIN_DIGITAL_ZOOM = 1.3f
+        /** Beyond ~4x digital there are too few real pixels; the AI only invents texture. */
+        const val MAX_DIGITAL_ZOOM = 4.0f
     }
 
     private var interpreter: Interpreter? = null

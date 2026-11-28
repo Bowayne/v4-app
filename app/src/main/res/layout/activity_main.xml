@@ -1,287 +1,282 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Layout rule: the picture gets the space. Controls live in a slim top bar and a compact
+  bottom panel BELOW the picture; only the zoom chips and a small tag sit on the picture.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black">
+    android:background="@color/black"
+    android:orientation="vertical">
 
-    <!-- Viewfinder. fitCenter = you see exactly what will be captured (no hidden crop). -->
-    <androidx.camera.view.PreviewView
-        android:id="@+id/preview"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:scaleType="fitCenter" />
-
-    <!-- Red border shown in VIDEO mode -->
-    <View
-        android:id="@+id/videoFrame"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/frame_video"
-        android:visibility="gone" />
-
-    <!-- White flash when a photo is taken -->
-    <View
-        android:id="@+id/captureFlash"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:background="@color/white" />
-
-    <View
-        android:id="@+id/focusRing"
-        android:layout_width="76dp"
-        android:layout_height="76dp"
-        android:background="@drawable/focus_ring"
-        android:visibility="invisible" />
-
-    <!-- ================= TOP BAR ================= -->
+    <!-- ================= SLIM TOP BAR ================= -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
+        android:layout_height="52dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="12dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
 
         <ImageButton
             android:id="@+id/btnFlash"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_round_button"
             android:contentDescription="@string/flash"
-            android:padding="12dp"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_flash_off" />
 
         <ImageButton
             android:id="@+id/btnTorch"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_round_button"
             android:contentDescription="@string/torch"
-            android:padding="12dp"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_torch" />
 
-        <!-- Mode badge: big, coloured, icon + text. Always says PHOTO or VIDEO. -->
-        <TextView
-            android:id="@+id/modeBadge"
+        <FrameLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_pill"
-            android:drawablePadding="8dp"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingStart="14dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="8dp"
-            android:textColor="@color/white"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_height="match_parent"
+            android:layout_weight="1">
 
+            <!-- LOW / MED / HIGH / MAX: small, one tap -->
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/qualityGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/qLow"
+                    style="@style/QualityButton"
+                    android:text="LOW" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/qMed"
+                    style="@style/QualityButton"
+                    android:text="MED" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/qHigh"
+                    style="@style/QualityButton"
+                    android:text="HIGH" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/qMax"
+                    style="@style/QualityButton"
+                    android:text="MAX" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+        </FrameLayout>
 
         <ImageButton
             android:id="@+id/btnFolder"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_round_button"
             android:contentDescription="@string/folder"
-            android:padding="12dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_folder" />
 
         <ImageButton
             android:id="@+id/btnInfo"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_round_button"
             android:contentDescription="@string/info"
-            android:padding="12dp"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_info" />
     </LinearLayout>
 
-    <!-- Recording timer (only while recording) -->
-    <TextView
-        android:id="@+id/recTimer"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="76dp"
-        android:background="@drawable/bg_rec_timer"
-        android:paddingStart="16dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="6dp"
-        android:text="● REC 00:00"
-        android:textColor="@color/white"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <!-- AI progress -->
-    <TextView
-        android:id="@+id/aiStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="124dp"
-        android:background="@drawable/bg_ai_chip"
-        android:drawablePadding="6dp"
-        android:paddingStart="14dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="6dp"
-        android:textColor="@color/white"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        app:drawableStartCompat="@drawable/ic_ai" />
-
-    <!-- ================= BOTTOM CONTROLS ================= -->
-    <LinearLayout
-        android:id="@+id/bottomPanel"
+    <!-- ================= PICTURE ================= -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="@drawable/bottom_scrim"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingTop="40dp"
-        android:paddingBottom="20dp">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-        <!-- Which lens is in use + how much of the zoom is optical vs digital -->
-        <LinearLayout
+        <!-- fitCenter = you see exactly what will be captured (no hidden crop) -->
+        <androidx.camera.view.PreviewView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:scaleType="fitCenter" />
+
+        <!-- Red border in VIDEO mode -->
+        <View
+            android:id="@+id/videoFrame"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/frame_video"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/captureFlash"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="@color/white" />
+
+        <View
+            android:id="@+id/focusRing"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/focus_ring"
+            android:visibility="invisible" />
+
+        <!-- Small mode + size tag (top-left) -->
+        <TextView
+            android:id="@+id/modeBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_pill"
+            android:drawablePadding="5dp"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:textColor="@color/white"
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/btnAi"
-                android:layout_width="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_pill"
-                android:drawablePadding="4dp"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="@string/ai_zoom"
-                android:textColor="@color/white"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                app:drawableStartCompat="@drawable/ic_ai" />
+        <TextView
+            android:id="@+id/recTimer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_rec_timer"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp"
+            android:text="● REC 00:00"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/aiStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="44dp"
+            android:background="@drawable/bg_ai_chip"
+            android:drawablePadding="5dp"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/white"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:drawableStartCompat="@drawable/ic_ai" />
+
+        <!-- Zoom: small chips along the bottom edge of the picture -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:id="@+id/zoomInfo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_pill"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingStart="12dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="4dp"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
                 android:textColor="@color/white"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- Zoom stops (filled in from the real lenses at runtime) -->
-        <HorizontalScrollView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:scrollbars="none">
+                android:textSize="11sp" />
 
             <LinearLayout
-                android:id="@+id/zoomRow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp" />
-        </HorizontalScrollView>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <!-- LOW / MED / HIGH / MAX -->
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/qualityGroup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:selectionRequired="true"
-            app:singleSelection="true">
+                <TextView
+                    android:id="@+id/btnAi"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_pill"
+                    android:drawablePadding="3dp"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="10dp"
+                    android:text="AI"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    app:drawableStartCompat="@drawable/ic_ai" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/qLow"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:text="LOW" />
+                <HorizontalScrollView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/qMed"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:text="MED" />
+                    <LinearLayout
+                        android:id="@+id/zoomRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
+        </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/qHigh"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:text="HIGH" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/qMax"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:text="MAX" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
+        <!-- Kept for code compatibility; details now live in the menu -->
         <TextView
             android:id="@+id/qualityDesc"
-            android:gravity="center"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="@color/muted"
-            android:textSize="12sp" />
+            android:visibility="gone" />
+    </FrameLayout>
 
-        <!-- Gallery thumbnail | SHUTTER | flip camera -->
+    <!-- ================= COMPACT BOTTOM PANEL (below the picture) ================= -->
+    <LinearLayout
+        android:id="@+id/bottomPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="32dp"
-            android:paddingEnd="32dp">
+            android:paddingStart="36dp"
+            android:paddingEnd="36dp">
 
             <ImageView
                 android:id="@+id/thumbnail"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_round_button"
                 android:contentDescription="@string/gallery"
                 android:scaleType="centerCrop" />
@@ -293,8 +288,8 @@
 
             <ImageButton
                 android:id="@+id/shutter"
-                android:layout_width="88dp"
-                android:layout_height="88dp"
+                android:layout_width="74dp"
+                android:layout_height="74dp"
                 android:background="@drawable/shutter_photo"
                 android:contentDescription="@string/shutter" />
 
@@ -305,35 +300,35 @@
 
             <ImageButton
                 android:id="@+id/btnFlip"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_round_button"
                 android:contentDescription="@string/flip"
-                android:padding="14dp"
+                android:padding="12dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_flip" />
         </LinearLayout>
 
-        <!-- ===== MODE SWITCH: two big halves, icon + word, selected half is filled ===== -->
+        <!-- PHOTO / VIDEO switch -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_mode_track"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:padding="3dp">
 
             <LinearLayout
                 android:id="@+id/modePhoto"
-                android:layout_width="140dp"
-                android:layout_height="52dp"
+                android:layout_width="124dp"
+                android:layout_height="42dp"
                 android:gravity="center"
                 android:orientation="horizontal">
 
                 <ImageView
                     android:id="@+id/modePhotoIcon"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_photo" />
 
@@ -341,23 +336,23 @@
                     android:id="@+id/modePhotoText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="7dp"
                     android:text="@string/mode_photo"
-                    android:textSize="16sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/modeVideo"
-                android:layout_width="140dp"
-                android:layout_height="52dp"
+                android:layout_width="124dp"
+                android:layout_height="42dp"
                 android:gravity="center"
                 android:orientation="horizontal">
 
                 <ImageView
                     android:id="@+id/modeVideoIcon"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_video" />
 
@@ -365,11 +360,11 @@
                     android:id="@+id/modeVideoText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="7dp"
                     android:text="@string/mode_video"
-                    android:textSize="16sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-</FrameLayout>
+</LinearLayout>
