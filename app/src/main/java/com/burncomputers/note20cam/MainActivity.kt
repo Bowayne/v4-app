@@ -19,6 +19,7 @@ import android.provider.DocumentsContract
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import android.util.Size
 import android.util.TypedValue
@@ -83,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("note20cam", MODE_PRIVATE) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
     private val ai by lazy { AiZoom(applicationContext) }
 
     // Camera objects
@@ -192,6 +194,7 @@ class MainActivity : AppCompatActivity() {
         aiExecutor.execute { ai.close() }
         aiExecutor.shutdown()
         ioExecutor.shutdown()
+        updateExecutor.shutdown()
     }
 
     /** Volume buttons work as a shutter, like the Samsung camera. */
@@ -235,7 +238,7 @@ class MainActivity : AppCompatActivity() {
         b.btnFlip.setOnClickListener { flipCamera() }
         b.btnFlash.setOnClickListener { onFlashButton() }
         b.btnTorch.setOnClickListener { toggleTorch() }
-        b.btnInfo.setOnClickListener { showInfo() }
+        b.btnInfo.setOnClickListener { showMenu() }
         b.btnFolder.setOnClickListener { showFolderPicker() }
         b.btnAi.setOnClickListener {
             aiZoom = !aiZoom
@@ -1004,6 +1007,114 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    // ------------------------------------------------------------------ menu / Burn Updates
+
+    private fun showMenu() {
+        val items = arrayOf(
+            "Check for updates   (installed: v${BuildConfig.VERSION_NAME})",
+            "Camera info report",
+        )
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.mipmap.ic_launcher)
+            .setTitle("Note20 Cam v${BuildConfig.VERSION_NAME}")
+            .setItems(items) { _, which -> if (which == 0) checkForUpdates() else showInfo() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /** A small dialog with the Burn logo and a status line we can update. */
+    private fun busyDialog(text: String): Pair<androidx.appcompat.app.AlertDialog, TextView> {
+        val tv = TextView(this).apply {
+            setText(text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+        }
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setIcon(R.mipmap.ic_launcher)
+            .setTitle("Burn Updates")
+            .setView(tv)
+            .setCancelable(false)
+            .show()
+        return dlg to tv
+    }
+
+    private fun message(title: String, text: String) {
+        MaterialAlertDialogBuilder(this).setIcon(R.mipmap.ic_launcher).setTitle(title).setMessage(text)
+            .setPositiveButton("OK", null).show()
+    }
+
+    /** Manual update check (never automatic). Same signed Burn Updates manifest as the PC apps. */
+    private fun checkForUpdates() {
+        if (recording != null) { toast("Stop recording first"); return }
+        val (dlg, _) = busyDialog("Checking for updates…")
+        updateExecutor.execute {
+            val result = BurnUpdates.check(BuildConfig.VERSION_NAME)
+            runOnUiThread {
+                dlg.dismiss()
+                when (result) {
+                    is BurnUpdates.Result.UpToDate ->
+                        message("Up to date", "You have the latest version (v${BuildConfig.VERSION_NAME}).")
+                    is BurnUpdates.Result.Failed ->
+                        message("Couldn't check for updates", result.reason.replaceFirstChar { it.uppercase() } + ".")
+                    is BurnUpdates.Result.Available -> {
+                        val r = result.release
+                        val mb = r.size / 1_048_576f
+                        MaterialAlertDialogBuilder(this)
+                            .setIcon(R.mipmap.ic_launcher)
+                            .setTitle("Update available: v${r.version}")
+                            .setMessage(
+                                "Installed: v${BuildConfig.VERSION_NAME}\nNew: v${r.version} (%.1f MB)\n\n".format(mb) +
+                                    r.notes.ifBlank { "Bug fixes and improvements." } +
+                                    "\n\nYour photos, videos and settings are kept."
+                            )
+                            .setPositiveButton("Update now") { _, _ -> startUpdate(r) }
+                            .setNegativeButton("Later", null)
+                            .show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startUpdate(r: BurnUpdates.Release) {
+        // Android requires a one-time "Install unknown apps" switch for this app.
+        if (!packageManager.canRequestPackageInstalls()) {
+            MaterialAlertDialogBuilder(this)
+                .setIcon(R.mipmap.ic_launcher)
+                .setTitle("One-time permission")
+                .setMessage("To install updates, allow Note20 Cam to install apps.\n\nOn the next screen turn on \"Allow from this source\", then come back and tap Update again.")
+                .setPositiveButton("Open settings") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    } catch (e: Exception) {
+                        toast("Open Settings › Apps › Note20 Cam › Install unknown apps")
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        val (dlg, status) = busyDialog("Downloading v${r.version}…")
+        updateExecutor.execute {
+            var last = -1
+            try {
+                val apk = BurnUpdates.download(this, r) { p ->
+                    val pct = (p * 100).toInt()
+                    if (pct != last) { last = pct; runOnUiThread { status.text = "Downloading v${r.version}… $pct%" } }
+                }
+                runOnUiThread { status.text = "Verified ✓  Starting install…" }
+                BurnUpdates.install(this, apk)
+                runOnUiThread { dlg.dismiss() }
+            } catch (e: Exception) {
+                Log.e(TAG, "update failed", e)
+                runOnUiThread {
+                    dlg.dismiss()
+                    message("Update failed", (e.message ?: "unknown error") + "\n\nThe current version is still installed.")
+                }
+            }
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()

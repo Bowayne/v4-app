@@ -15,7 +15,9 @@ A simple camera app built specifically for the **Samsung Galaxy Note 20 Ultra**
 | **AI ZOOM** | When a photo is zoomed past a real lens (e.g. 10x, 20x, 30x), the app also saves an `_AI` copy. It recovers the real pixels and rebuilds them 4x with an on-device ESRGAN neural network (GPU, with CPU fallback). Fully offline. |
 | **Camera Info** | (ⓘ button) A full report of every camera Android exposes: sensor size, pixel pitch, focal length, aperture, OIS, ISO/shutter ranges, JPEG/RAW/108 MP sizes, slow-motion modes, hardware level. Share/copy it. |
 | **Choose where files go** | Folder button (top bar). Default is **DCIM/Camera**, the same folder the Samsung camera uses, so Samsung Gallery and OneDrive camera upload pick photos up automatically. You can switch to DCIM/Note20Cam or Pictures/Note20Cam, or pick **any folder** (SD card, a OneDrive folder, etc.) with Android's folder picker. If a chosen folder isn't reachable, the shot is saved to DCIM/Camera instead and never lost. |
-| **100 % on the phone** | No internet permission at all (Android blocks all network access for the app). AI ZOOM runs on the phone's own GPU/CPU. Works in flight mode. |
+| **Works offline** | Camera, AI ZOOM and saving never use the internet (AI runs on the phone's own GPU/CPU, works in flight mode). The only online feature is the manual update check below. |
+| **Burn Updates (manual)** | ⓘ → **Check for updates**. Uses the same signed Burn Updates manifest as the Burn PC apps (`/updates/manifest.json`, RSA-3072 signature, HTTPS, size + SHA-256 check, never downgrades). Never checks automatically. |
+| **Flashlight** | Dedicated on/off button (yellow when on), works in photo and video, even while recording. |
 | Extras | Tap to focus, pinch to zoom, flash (photo) / torch (video), volume keys = shutter, front camera, last-shot thumbnail. |
 
 File names follow the Samsung style: `20261128_221530.jpg`, `20261128_221530.mp4`, AI copies `20261128_221530_AI.jpg`.
@@ -30,6 +32,13 @@ kept **out of git**). Because the key never changes:
 Keep the key file and its password safe. Without them a future build can't update an installed copy
 (you would have to uninstall first). To build signed in GitHub Actions, add repository secrets
 `NOTE20CAM_KEYSTORE_BASE64` (base64 of the .jks) and `NOTE20CAM_STORE_PASSWORD`.
+
+## Publishing an update (Burn Updates)
+
+1. Bump `versionCode` and `versionName` (x.y.z) in `app/build.gradle.kts`, build and sign the APK.
+2. On the PC: `burn-updates\publish.ps1 -App note20cam -File Note20Cam-x.y.z.apk -Version x.y.z -Notes "what changed"`
+   (publish.ps1 must allow the `.apk` extension).
+3. On the phone: ⓘ → Check for updates → Update now.
 
 ## Building the APK
 
