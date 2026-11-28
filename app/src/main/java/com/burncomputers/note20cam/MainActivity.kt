@@ -828,7 +828,7 @@ class MainActivity : AppCompatActivity() {
     /** Big coloured badge at the top: PHOTO (white) or VIDEO (red) + the real output resolution. */
     private fun updateBadge() {
         val photo = mode == Mode.PHOTO
-        val res: Size? = if (photo) imageCapture?.resolutionInfo?.resolution else videoCapture?.resolutionInfo?.resolution
+        val res: Size? = if (photo) imageCapture?.resolutionInfo?.resolution else videoResolution()
         val resText = res?.let {
             val mp = it.width * it.height / 1_000_000f
             if (photo) " · %.1f MP".format(mp) else " · ${videoLabel(it)}"
@@ -848,9 +848,28 @@ class MainActivity : AppCompatActivity() {
     private fun updateDescription() {
         val photo = mode == Mode.PHOTO
         val summary = if (photo) Presets.photo(photoLevel).summary else Presets.video(videoLevel).summary
-        val res: Size? = if (photo) imageCapture?.resolutionInfo?.resolution else videoCapture?.resolutionInfo?.resolution
+        val res: Size? = if (photo) imageCapture?.resolutionInfo?.resolution else videoResolution()
         val real = res?.let { " (${it.width}×${it.height})" } ?: ""
         b.qualityDesc.text = "$summary$real\nSaving to: ${dest.label}"
+    }
+
+    /**
+     * Video resolution actually used: the preset's quality, or the next lower one the camera
+     * supports (same rule as the recorder's fallback). VideoCapture doesn't report it directly.
+     */
+    private fun videoResolution(): Size? {
+        if (videoCapture == null) return null
+        val info = camera?.cameraInfo ?: return null
+        val wanted = Presets.video(videoLevel).quality
+        return try {
+            val supported = Recorder.getVideoCapabilities(info).getSupportedQualities(DynamicRange.SDR)
+            val order = listOf(Quality.UHD, Quality.FHD, Quality.HD, Quality.SD)
+            val q = if (wanted == Quality.HIGHEST) order.firstOrNull { it in supported }
+            else order.dropWhile { it != wanted }.firstOrNull { it in supported } ?: order.lastOrNull { it in supported }
+            q?.let { QualitySelector.getResolution(info, it) }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun videoLabel(s: Size): String {
@@ -903,7 +922,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         sb.appendLine("Current photo output: ${imageCapture?.resolutionInfo?.resolution ?: "-"}")
-        sb.appendLine("Current video output: ${videoCapture?.resolutionInfo?.resolution ?: "-"}")
+        sb.appendLine("Current video output: ${videoResolution() ?: "-"}")
         sb.appendLine("AI engine: ${ai.engine} (on-device, offline)")
         sb.appendLine("Saving to: ${dest.label}")
         return sb.toString()
