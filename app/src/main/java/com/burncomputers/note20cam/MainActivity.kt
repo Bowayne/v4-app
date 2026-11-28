@@ -17,6 +17,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
@@ -41,6 +43,7 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfo
+import androidx.camera.core.CameraState
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.FocusMeteringAction
@@ -93,6 +96,14 @@ class MainActivity : AppCompatActivity() {
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var zoomLive: LiveData<ZoomState>? = null
+    private var stateLive: LiveData<CameraState>? = null
+
+    // ---- always-on: never close, reconnect the camera by itself
+    private val keepAlive = Handler(Looper.getMainLooper())
+    private var isResumed = false
+    private var lastBindAt = 0L
+    private var notStreamingSince = 0L
+    private var reconnectAttempts = 0
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
@@ -151,7 +162,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        // Screen stays on while the app is open (photo or video, recording or not),
+        // so the phone never locks and closes the camera.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        installCrashLogger()
         loadPrefs()
         setupUi()
         updateModeUi()
@@ -180,6 +194,117 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         orientationListener?.enable()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isResumed = true
+        notStreamingSince = 0L
+        // Coming back to the app: make sure the camera is running again.
+        val closed = camera?.cameraInfo?.cameraState?.value?.type == CameraState.Type.CLOSED
+        if (provider != null && (camera == null || closed)) bindCamera()
+        keepAlive.removeCallbacks(watchdog)
+        keepAlive.postDelayed(watchdog, 4000)
+        showCrashNoticeIfAny()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isResumed = false
+        keepAlive.removeCallbacksAndMessages(null)
+    }
+
+    /** Every 4 s: if the picture hasn't been live for a while, restart the camera. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!isResumed) return
+            val now = SystemClock.elapsedRealtime()
+            val streaming = b.preview.previewStreamState.value == androidx.camera.view.PreviewView.StreamState.STREAMING
+            if (streaming) {
+                notStreamingSince = 0L
+            } else if (provider != null && has(Manifest.permission.CAMERA)) {
+                if (notStreamingSince == 0L) notStreamingSince = now
+                if (now - notStreamingSince > 8000 && now - lastBindAt > 8000) {
+                    Log.w(TAG, "watchdog: preview not live, restarting camera")
+                    showCameraStatus("Camera paused – reconnecting…")
+                    if (recording != null) stopRecording()
+                    bindCamera()
+                    notStreamingSince = now
+                }
+            }
+            keepAlive.postDelayed(this, 4000)
+        }
+    }
+
+    /** Camera closed by the system (overheating, another app, error): say so and reconnect. */
+    private fun onCameraState(state: CameraState) {
+        val err = state.error
+        if (state.type == CameraState.Type.OPEN && err == null) {
+            reconnectAttempts = 0
+            b.cameraStatus.visibility = View.GONE
+            return
+        }
+        if (err == null) return
+        val why = when (err.code) {
+            CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE -> "another app is using the camera"
+            CameraState.ERROR_CAMERA_DISABLED -> "camera blocked by the phone (too hot or restricted)"
+            CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "Do Not Disturb is blocking the camera"
+            CameraState.ERROR_STREAM_CONFIG -> "camera settings problem"
+            CameraState.ERROR_CAMERA_FATAL_ERROR -> "camera stopped unexpectedly"
+            else -> "camera interrupted"
+        }
+        showCameraStatus("Camera paused: $why – reconnecting…")
+        // CameraX retries "in use" by itself; for the rest we rebind with a growing delay.
+        val delay = when {
+            err.code == CameraState.ERROR_OTHER_RECOVERABLE_ERROR -> 0L
+            else -> minOf(15000L, 2000L * (1 + reconnectAttempts))
+        }
+        if (delay > 0) {
+            reconnectAttempts++
+            keepAlive.removeCallbacks(rebind)     // never stack several reconnects
+            keepAlive.postDelayed(rebind, delay)
+        }
+    }
+
+    private val rebind = Runnable { if (isResumed) bindCamera() }
+
+    private fun showCameraStatus(text: String) {
+        b.cameraStatus.text = text
+        b.cameraStatus.visibility = View.VISIBLE
+    }
+
+    // ---- crash log: if the app ever crashes, keep the details and offer them next time
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            try {
+                val text = "Note20 Cam ${BuildConfig.VERSION_NAME} crashed " +
+                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()) +
+                    " on thread ${thread.name}\n" + Log.getStackTraceString(e)
+                java.io.File(filesDir, "last-crash.txt").writeText(text)
+            } catch (ignored: Throwable) {
+            }
+            previous?.uncaughtException(thread, e)
+        }
+    }
+
+    private fun showCrashNoticeIfAny() {
+        val f = java.io.File(filesDir, "last-crash.txt")
+        if (!f.exists()) return
+        val text = try { f.readText() } catch (e: Exception) { "" }
+        f.delete()
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.mipmap.ic_launcher)
+            .setTitle("Note20 Cam closed unexpectedly last time")
+            .setMessage("Sorry about that. You can share the error details so it can be fixed.")
+            .setPositiveButton("Share details") { _, _ ->
+                startActivity(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+                    "Share error details"
+                ))
+            }
+            .setNegativeButton("OK", null)
+            .show()
     }
 
     override fun onStop() {
@@ -308,6 +433,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindCamera(retryOnFailure: Boolean = true) {
         val p = provider ?: return
+        lastBindAt = SystemClock.elapsedRealtime()
         val selector = if (useBack) currentLens?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
         else CameraSelector.DEFAULT_FRONT_CAMERA
         val info: CameraInfo? = try { selector.filter(p.availableCameraInfos).firstOrNull() } catch (e: Exception) { null }
@@ -356,6 +482,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        stateLive?.removeObservers(this)
+        stateLive = camera?.cameraInfo?.cameraState?.also { live -> live.observe(this) { onCameraState(it) } }
         zoomLive?.removeObservers(this)
         zoomLive = camera?.cameraInfo?.zoomState?.also { live -> live.observe(this) { onZoomState(it) } }
         // Keep the flashlight on across mode changes and lens switches (if this camera has a light).
